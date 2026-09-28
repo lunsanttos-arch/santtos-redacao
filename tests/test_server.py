@@ -5,6 +5,8 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import tempfile
 import threading
 import unittest
@@ -196,6 +198,103 @@ class Contracts(unittest.TestCase):
             self.assertEqual(self.read()['payload']['stories'][0]['id'],two)
     def test_27_event_stream_requires_session(self):
         self.assertEqual(call(client(),'events?id='+self.edition)[0],401)
+
+
+    def test_28_story_status_and_live_transitions(self):
+        one,two=self.add(self.reporter1,gc_main='Primeiro'),self.add(gc_main='Segundo')
+        self.assertEqual(self.write('status',self.reporter2,story_id=one,status='pronta')[0],403)
+        self.assertEqual(self.write('status',self.reporter1,story_id=one,status='pronta')[0],200)
+        self.assertEqual(self.write('status',self.reporter1,story_id=one,status='no_ar')[0],403)
+        self.assertEqual(self.write('status',story_id=one,status='no_ar')[0],200)
+        self.write('onair',story_id=two)
+        self.assertEqual([s['status'] for s in self.read()['payload']['stories']],['exibida','no_ar'])
+        self.write('status',story_id=two,status='derrubada')
+        self.assertIsNone(self.read()['payload']['onair'])
+        self.assertEqual(len(call(self.admin,'gcs?id='+self.edition)[1]['rows']),2)
+        self.assertEqual(self.write('status',story_id=two,status='no_ar')[0],409)
+        self.assertEqual(self.write('status',self.dtv,story_id=one,status='pronta')[0],403)
+        self.assertEqual(self.write('status',story_id=one,status='INVALID')[0],400)
+
+    def test_29_request_assigns_edit_permission(self):
+        users=call(self.admin,'state')[1]['users'];rep=next(u for u in users if u['login']=='reporter1')
+        code,result=self.write('request',self.produtor,story={'title':'Entrevista','notes':'Falar com a fonte'},assignee=rep['id'],deadline='2026-10-01T10:00')
+        self.assertEqual(code,200);sid=result['story_id']
+        story=self.read()['payload']['stories'][0]
+        self.assertEqual(story['owner'],rep['id']);self.assertEqual(story['requested_by'],'produtor')
+        self.assertEqual(self.write('edit',self.reporter1,story_id=sid,story={'tp':'Entrevista pronta'})[0],200)
+        self.assertEqual(self.write('edit',self.reporter2,story_id=sid,story={'tp':'Outro'})[0],403)
+        self.assertEqual(self.write('request',self.reporter1,story={'title':'Teste'},assignee=rep['id'])[0],403)
+        dtv=next(u for u in users if u['role']=='dtv')
+        self.assertEqual(self.write('request',story={'title':'Teste'},assignee=dtv['id'])[0],400)
+
+    def test_30_fixed_template_is_independent_and_program_scoped(self):
+        # Separate program prevents this default template affecting other tests.
+        pid=call(self.admin,'programs',{'name':'Programa de modelos'})[1]['id']
+        self.edition=call(self.admin,'editions',{'program_id':pid,'day':'2026-09-28','label':'Origem'})[1]['id']
+        sid=self.add(fixed=True,tp='Abertura',media=[{'title':'A','path':'C:/a.mp4','type':'VT'}]);self.add(title='Variável')
+        code,tpl=call(self.admin,'templates',{'edition_id':self.edition,'name':'Diário','is_default':True})
+        self.assertEqual(code,200)
+        next_id=call(self.admin,'editions',{'program_id':pid,'day':'2026-09-29','label':'Principal'})[1]['id']
+        copy=call(self.admin,'edition?id='+next_id)[1]['payload']['stories']
+        self.assertEqual(len(copy),1);self.assertNotEqual(copy[0]['id'],sid);self.assertEqual(copy[0]['media'],[])
+        self.assertTrue(copy[0]['fixed']);self.assertEqual(copy[0]['status'],'em_producao');self.assertFalse(copy[0]['approved'])
+        self.write('edit',story_id=sid,story={'tp':'Alterado'})
+        self.assertEqual(call(self.admin,'edition?id='+next_id)[1]['payload']['stories'][0]['tp'],'Abertura')
+        self.assertEqual(call(self.admin,'editions',{'program_id':self.program,'day':'2026-10-01','label':'Inválido','template_id':tpl['id']})[0],400)
+        empty=call(self.admin,'editions',{'program_id':pid,'day':'2026-09-30','label':'Vazio','template_id':''})[1]['id']
+        self.assertEqual(call(self.admin,'edition?id='+empty)[1]['payload']['stories'],[])
+        self.assertEqual(call(self.reporter1,'templates',{'edition_id':self.edition,'name':'Sem permissão'})[0],403)
+        call(self.admin,'templates',{'edition_id':self.edition,'name':'Com vídeos','include_media':True})
+        templates=call(self.admin,'state')[1]['templates'];self.assertEqual(sum(t['is_default'] for t in templates if t['program_id']==pid),1)
+        copied_id=call(self.admin,'editions',{'program_id':pid,'day':'2026-10-01','label':'Vídeos'})[1]['id']
+        self.assertEqual(len(call(self.admin,'edition?id='+copied_id)[1]['payload']['stories'][0]['media']),1)
+
+    def test_31_sheets_configuration_and_active_edition(self):
+        from sheets_sync import sync_once
+        url='https://script.google.com/macros/s/test_deployment/exec';token='test-token-'+'a'*30
+        cfg={'program_id':self.program,'url':url,'token':token,'tab':'GCs','auto':True}
+        self.assertEqual(call(self.reporter1,'sheets',cfg)[0],403)
+        self.assertEqual(call(self.admin,'sheets',{**cfg,'url':'http://127.0.0.1/private'})[0],400)
+        self.assertEqual(call(self.admin,'sheets',cfg)[0],200)
+        saved=call(self.admin,'sheets?program_id='+self.program)[1]
+        self.assertNotIn('token',saved);self.assertTrue(saved['has_token'])
+        one=self.add(gc_title='Título',gc_secondary='Secundário',gc_main='Principal');two=self.add(gc_main='=1+1')
+        delivered=[]
+        sender=lambda url,key,tab,rows:delivered.append(rows)
+        sync_once(server.connection,sender);self.assertEqual(delivered,[])
+        self.assertEqual(call(self.admin,'sheets',{'program_id':self.program,'action':'publish','edition_id':self.edition})[0],200)
+        sync_once(server.connection,sender)
+        self.assertEqual(delivered[-1][1],['Título','Secundário','Principal']);self.assertEqual(delivered[-1][2][2],"'=1+1")
+        sync_once(server.connection,sender);self.assertEqual(len(delivered),1)
+        self.write('reorder',order=[two,one]);sync_once(server.connection,sender)
+        self.assertEqual(delivered[-1][1][2],"'=1+1")
+        self.write('status',story_id=two,status='derrubada');sync_once(server.connection,sender)
+        self.assertEqual(len(delivered[-1]),2)
+        other=call(self.admin,'editions',{'program_id':self.program,'day':'2026-10-02','label':'Futura'})[1]['id']
+        call(self.admin,'edition',{'id':other,'revision':0,'action':'add','story':{'title':'Futura','gc_main':'Não publicar'}})
+        before=len(delivered);sync_once(server.connection,sender);self.assertEqual(len(delivered),before)
+        # Blank token retains the secret; saving settings unpublishes current edition.
+        self.assertEqual(call(self.admin,'sheets',{**cfg,'token':''})[0],200)
+        self.assertIsNone(call(self.admin,'sheets?program_id='+self.program)[1]['edition_id'])
+        with server.connection() as c:c.execute('DELETE FROM sheets')
+
+    def test_32_monitor_protocol_and_permissions(self):
+        code,result=call(self.dtv,'desktop/start',{'mode':'screens'});self.assertEqual(code,200);ticket=result['ticket']
+        self.assertEqual(call(client(),'desktop/claim',{'ticket':ticket})[1]['mode'],'screens')
+        screens=[{'id':'display1','label':'Principal','left':-1920,'top':0,'width':1920,'height':1080}]
+        self.assertEqual(call(client(),'desktop/finish',{'ticket':ticket,'status':'ok','screens':screens})[0],200)
+        self.assertEqual(call(self.dtv,'desktop/result?ticket='+ticket)[1]['screens'],screens)
+        self.assertEqual(call(self.reporter1,'desktop/result?ticket='+ticket)[0],404)
+        self.assertEqual(call(self.dtv,'desktop/start',{'mode':'project','channel':'x','monitor':'display1'})[0],400)
+        code,result=call(self.dtv,'desktop/start',{'mode':'project','channel':'a'*32,'monitor':'display1'})
+        self.assertEqual(code,200)
+        self.assertEqual(call(client(),'desktop/claim',{'ticket':result['ticket']})[1]['channel'],'a'*32)
+
+    def test_33_restore_clears_live_status(self):
+        sid=self.add();self.write('onair',story_id=sid);self.write('edit',story_id=sid,story={'tp':'Changed while live'})
+        history=call(self.admin,'history?id='+self.edition)[1];hid=history[0]['id']
+        self.write('onair',story_id=None);self.write('restore',history_id=hid)
+        self.assertIsNone(self.read()['payload']['onair']);self.assertEqual(self.read()['payload']['stories'][0]['status'],'em_producao')
 
 if __name__=='__main__':
     try: unittest.main(verbosity=2)

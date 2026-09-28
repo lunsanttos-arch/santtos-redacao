@@ -3,3 +3,5 @@
 .videoHead,.videoActions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0}.videoHead h2{margin:0}.videoRow{padding:18px;border:1px solid var(--line);border-radius:8px;background:#131a22;margin:12px 0}.videoSummary{margin:5px 0;max-width:260px;white-space:normal;font-size:12px}.videoSummary .badge{display:inline-block}
 
 .videoLink{border:0;background:none;color:#a9e87b;padding:2px 5px;text-decoration:underline;text-align:left;white-space:normal}.videoActions{flex-wrap:wrap}
+
+.statusSelect{width:140px;margin:0;padding:5px;font-size:12px}.pageTitle .actions{flex-wrap:wrap;justify-content:flex-end}.check{margin:10px 0}

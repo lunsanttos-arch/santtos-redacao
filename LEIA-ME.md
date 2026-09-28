@@ -1,11 +1,11 @@
-# Santtos Redação 0.1.3 — piloto local
+# Santtos Redação 0.2.0 — piloto local
 
 Primeira versão funcional para ensaio de redação e TP. Não foi validada no Windows e no equipamento de TP da emissora; faça um ensaio completo antes de usar no ar.
 
 ## Iniciar no Windows
 
 1. Tenha Python 3.11 ou superior instalado. Não há pacotes adicionais para instalar.
-2. Extraia **a pasta inteira** do ZIP para uma pasta permanente, por exemplo `C:\SanttosRedacao`. Não execute de dentro do ZIP.
+2. Para instalar pelo Git, siga o README.md. Use uma pasta permanente, por exemplo `C:\SanttosRedacao`. Se instalar a partir de ZIP, extraia a pasta inteira antes de executar.
 3. Abra `INICIAR.bat`. O navegador abrirá em `http://localhost:8790`.
 4. Crie a conta de administrador no próprio computador servidor. Não existe senha padrão.
 5. No botão **Equipe**, cadastre as demais pessoas e seus perfis.
@@ -40,7 +40,7 @@ Os vídeos ficam nas pastas existentes. Prefira caminhos compartilhados, como `\
 
 Todos os usuários autenticados podem ler os programas e abrir o TP. O produtor é o operador previsto, mas o acesso ao TP não é restrito ao perfil produtor. As permissões são globais; restrição de equipe por programa ainda não está implementada. O campo responsável é informativo: alterar o nome não transfere a propriedade da pauta.
 
-A aprovação vem **desligada**, respeitando o fluxo atual. Em **Configurar programa**, pode-se ativá-la. Nesse caso, apenas pautas aprovadas entram no TP e na exportação de GCs ou podem ser marcadas no ar. Uma alteração feita por repórter retira a aprovação. Editor, diretor, produtor e administrador podem aprovar. Este piloto não tem fluxo separado de solicitação/atribuição de pautas.
+A aprovação vem **desligada**, respeitando o fluxo atual. Em **Configurar programa**, pode-se ativá-la. Nesse caso, apenas pautas aprovadas entram no TP e na exportação de GCs ou podem ser marcadas no ar. Uma alteração feita por repórter retira a aprovação. Editor, diretor, produtor e administrador podem aprovar. Use **Solicitar pauta** para criar uma pauta atribuída à conta do responsável, com prazo e orientações. Produtor, editor, diretor e administrador podem solicitar. O responsável pode editar essa pauta; os demais repórteres apenas consultam. **Minhas pautas** filtra a edição pelas pautas atribuídas à sua conta.
 
 ## Reordenar e trabalhar em equipe
 
@@ -53,14 +53,14 @@ A tela consulta o servidor a cada 1,5 segundo. O TP recebe avisos contínuos do 
 ## Operar o TP
 
 1. Na edição, clique em **Abrir TP**.
-2. O produtor controla iniciar/pausar, velocidade, fonte, seleção de pauta e anterior/próxima.
-3. Clique em **Tela do apresentador**. Arraste a janela para o monitor do TP. Dê dois cliques nessa janela para tela cheia.
+2. O produtor controla iniciar/pausar, velocidade, fonte, seleção de pauta e anterior/próxima. O tamanho da fonte é um slider de 24 a 100 px e atualiza a saída do apresentador enquanto é arrastado.
+3. Clique em **Detectar monitores**, escolha o monitor no seletor e clique em **Projetar TP**. Permita pop-ups e, se solicitado, acesso aos monitores. A janela é posicionada no monitor escolhido; dê dois cliques nela para tela cheia. Se o navegador não oferecer detecção de telas (caso comum ao acessar por IP em HTTP), o sistema usa a integração do Windows instalada no computador do produtor.
 4. Marque espelhar H ou V no controle, conforme o monitor/vidro. O espelhamento afeta a tela do apresentador; o produtor continua lendo normalmente.
 5. Espaço inicia/pausa quando o foco não está em um botão ou campo; ↑ e ↓ mudam a velocidade. O mouse pode reposicionar o texto.
 
 A saída do apresentador acompanha o operador **no mesmo navegador e computador**. Não há controle remoto entre computadores nem integração com pedal/controlador dedicada nesta versão. Cada janela de operador tem sua própria saída, sem misturar edições simultâneas.
 
-O TP apresenta o texto das pautas continuamente na ordem do espelho. A pauta que cruza o marcador de leitura é preservada ao atualizar a ordem. Se esse texto for editado, removido ou perder aprovação, o operador recebe aviso e o trecho atual permanece até aplicar a alteração ou avançar. **Aplicar alteração** pausa a rolagem; confira a posição antes de continuar. Alterações em pautas futuras entram automaticamente. Pauta sem texto mostra um aviso, inclusive intervalos e vinhetas.
+O TP apresenta o texto das pautas continuamente na ordem do espelho. A pauta que cruza o marcador de leitura é preservada ao atualizar a ordem. Se esse texto for editado, removido, derrubado ou perder aprovação, o operador recebe aviso e o trecho atual permanece até aplicar a alteração ou avançar. **Aplicar alteração** pausa a rolagem; confira a posição antes de continuar. Alterações em pautas futuras entram automaticamente. Pauta sem texto mostra um aviso, inclusive intervalos e vinhetas.
 
 Se o servidor cair, o texto já carregado continua rolando e aparece aviso de desconexão. Não feche nem recarregue a página: esta contingência funciona apenas na página já aberta, não é um modo offline permanente. Minimize a possibilidade de suspensão do computador, de abas inativas e de economia de energia durante o ensaio. Valide a suavidade no monitor real.
 
@@ -74,9 +74,13 @@ Se o servidor cair, o texto já carregado continua rolando e aparece aviso de de
 | B / 2 | texto_secundario | Texto secundário |
 | C / 3 | texto_principal | Texto principal |
 
-Pautas com GC totalmente vazio são omitidas. Se a aprovação estiver ativada, pautas pendentes também são omitidas. Textos que poderiam virar fórmulas recebem apóstrofo de proteção na exportação.
+Pautas derrubadas ou com GC totalmente vazio são omitidas. Se a aprovação estiver ativada, pautas pendentes também são omitidas. Textos que poderiam virar fórmulas recebem apóstrofo de proteção na exportação.
 
-Importe o CSV numa aba de teste do Google Sheets e confira o mapeamento do vMix. O cabeçalho pode precisar ser retirado conforme sua configuração. **Ainda não há sincronização automática com Google Sheets**, status de envio, API do vMix ou acionamento de mídia. Esses recursos exigem uma próxima etapa com a planilha real e a configuração do estúdio.
+O CSV continua disponível. Para envio direto, abra **Google Sheets** no programa e siga [integracoes/GOOGLE-SHEETS.txt](integracoes/GOOGLE-SHEETS.txt). A configuração inicial exige criar uma implantação do Apps Script na sua planilha e cadastrar URL, chave e aba de destino.
+
+Abra a edição desejada e clique em **Publicar GCs**. Marque a opção de sincronização automática para enviar os GCs salvos e as mudanças de ordem dessa edição. Abrir outra edição não troca a publicação. As colunas A:C da aba dedicada são substituídas, com cabeçalhos na primeira linha; linhas antigas são esvaziadas. Acompanhe Pendente, Enviando, Sincronizado ou Erro no espelho. Salvar as configurações pausa a publicação anterior, exigindo Publicar GCs novamente.
+
+A confirmação de envio é do Google Sheets. Não há comando para disparar GC, vídeo ou corte no vMix. Confira o mapeamento e a atualização da fonte de dados no vMix usado no estúdio.
 
 ## Dados e backup
 
@@ -89,9 +93,9 @@ Para restaurar: pare o servidor, preserve uma cópia da pasta `data` atual, subs
 ## Próximas etapas propostas
 
 - Ensaio com um espelho real, usando a movimentação de pautas durante a leitura.
-- Mapear a planilha real e implementar sincronização autenticada com Google Sheets.
+- Ensaiar a integração Google Sheets com a planilha real e o vMix.
 - Templates de GC por programa e campos exigidos por cada template.
-- Regras mais detalhadas de equipe, atribuição de pautas e edição durante o ao vivo.
+- Regras de equipe por programa e edição durante o ao vivo.
 - Empacotamento Windows sem dependência de uma instalação separada de Python, após validar o piloto.
 
 O pacote inclui o código e testes do servidor (`python tests/test_server.py`). Consulte `VALIDACAO.md` para o que foi verificado e os limites da validação.
@@ -142,3 +146,25 @@ Para atualizar: faça backup e pare o servidor antigo. Extraia esta versão, cop
 Se usar a integração com o Explorador e mudar a pasta do aplicativo, execute novamente INSTALAR-INTEGRACAO-WINDOWS.bat.
 
 Ensaio: deixe o TP aberto no topo, mova a terceira pauta para a primeira posição e confira a nova sequência. Depois, inicie a leitura e reordene uma pauta futura: a leitura atual deve continuar no mesmo ponto. Repita com a janela do apresentador visível e a do operador em outra aba.
+
+## Situação, solicitações e pautas fixas — 0.2.0
+
+O seletor **Situação** fica em cada linha do espelho. Produtor, editor, diretor e administrador podem usar todos os estados. O repórter responsável pode alternar entre Em produção, Falta vídeo e Pronta enquanto a pauta estiver nessa fase. DTV continua com acesso de consulta.
+
+- **No ar** mantém apenas uma pauta marcada. A anterior passa a Exibida. Encerrar no ar também marca a pauta como Exibida.
+- **Derrubada** mantém a pauta cadastrada, mas retira sua duração do total previsto e a exclui do TP e dos GCs. Se ela estiver em leitura, o trecho atual permanece protegido até o operador aplicar a alteração ou avançar. Para voltar ao ar, retorne primeiro a pauta a outro estado.
+- Os estados são operacionais e manuais. Pronta não confirma acesso ao arquivo do vídeo nem substitui a aprovação opcional.
+
+Em **Solicitar pauta**, preencha retranca, responsável, prazo e orientações. O pedido entra diretamente no espelho, atribuído à conta escolhida. A origem e o prazo aparecem ao abrir a pauta. Não há envio de notificações externas.
+
+Para criar pautas fixas:
+
+1. Monte as pautas recorrentes da edição (abertura, chamada, intervalo, encerramento etc.).
+2. Abra cada uma, marque **Pauta fixa** e salve.
+3. Abra **Modelos / pautas fixas**, dê um nome ao modelo e salve. Por padrão, entram apenas as pautas fixas; é possível incluir todas. Os caminhos dos vídeos só são copiados se marcar essa opção.
+4. Marque o modelo como padrão para aparecer selecionado nas próximas edições do programa.
+5. Em **Nova edição**, escolha o modelo ou Sem modelo.
+
+As pautas criadas a partir de modelos recebem IDs novos, sem marcação no ar, sem aprovação e com situação Em produção. Seus textos, GCs, durações e responsáveis são copiados. Editar uma edição não altera as outras nem o modelo. Salvar um modelo com o mesmo nome o substitui para as próximas edições.
+
+A atualização cria as tabelas novas automaticamente e preserva as pautas existentes. Na primeira leitura, pautas antigas recebem Em produção; a pauta marcada no ar mantém No ar.

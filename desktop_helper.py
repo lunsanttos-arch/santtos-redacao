@@ -48,6 +48,62 @@ def explorer_args(path):
         raise ValueError('Use o caminho completo do vídeo ou uma pasta compartilhada.')
     return [str(Path(os.environ.get('WINDIR',r'C:\Windows'))/'explorer.exe'),'/select,',path]
 
+
+def monitors():
+    import ctypes
+    from ctypes import wintypes as w
+    user=ctypes.WinDLL('user32',use_last_error=True)
+    try:user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except (AttributeError,OSError):user.SetProcessDPIAware()
+    class MonitorInfo(ctypes.Structure):
+        _fields_=[('cbSize',w.DWORD),('rcMonitor',w.RECT),('rcWork',w.RECT),('dwFlags',w.DWORD),('szDevice',w.WCHAR*32)]
+    callback=ctypes.WINFUNCTYPE(w.BOOL,w.HANDLE,w.HDC,ctypes.POINTER(w.RECT),w.LPARAM)
+    user.GetMonitorInfoW.argtypes=[w.HANDLE,ctypes.POINTER(MonitorInfo)]
+    user.EnumDisplayMonitors.argtypes=[w.HDC,ctypes.POINTER(w.RECT),callback,w.LPARAM]
+    result=[]
+    @callback
+    def add(handle,dc,rect,data):
+        info=MonitorInfo();info.cbSize=ctypes.sizeof(info)
+        if user.GetMonitorInfoW(handle,ctypes.byref(info)):
+            r=info.rcWork
+            result.append({'id':info.szDevice,'label':info.szDevice+(' (principal)' if info.dwFlags&1 else ''),'left':r.left,'top':r.top,'width':r.right-r.left,'height':r.bottom-r.top})
+        return True
+    if not user.EnumDisplayMonitors(None,None,add,0) or not result:raise ValueError('Não foi possível enumerar os monitores.')
+    return sorted(result,key=lambda x:('(principal)' not in x['label'],x['id']))
+
+def projection_marker(channel):
+    if not isinstance(channel,str) or not re.fullmatch('[a-f0-9]{32}',channel):raise ValueError('Tela de TP inválida.')
+    return 'Santtos TP '+channel
+
+def project(channel,monitor):
+    import ctypes,time
+    from ctypes import wintypes as w
+    marker=projection_marker(channel)
+    destination=next((m for m in monitors() if m['id']==monitor),None)
+    if not destination:raise ValueError('Monitor desconectado. Detecte os monitores novamente.')
+    user=ctypes.WinDLL('user32',use_last_error=True)
+    callback=ctypes.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)
+    user.EnumWindows.argtypes=[callback,w.LPARAM]
+    user.GetWindowTextW.argtypes=[w.HWND,w.LPWSTR,ctypes.c_int]
+    user.IsWindowVisible.argtypes=[w.HWND]
+    user.ShowWindow.argtypes=[w.HWND,ctypes.c_int]
+    user.SetWindowPos.argtypes=[w.HWND,w.HWND,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_int,w.UINT]
+    found=[]
+    @callback
+    def find(handle,data):
+        title=ctypes.create_unicode_buffer(1024);user.GetWindowTextW(handle,title,len(title))
+        # Match only the fresh TP channel, followed by an optional browser suffix.
+        if user.IsWindowVisible(handle) and (title.value==marker or title.value.startswith(marker+' - ') or title.value.startswith(marker+' — ')):
+            found.append(handle)
+        return True
+    deadline=time.monotonic()+12
+    while not found and time.monotonic()<deadline:
+        user.EnumWindows(find,0)
+        if not found:time.sleep(.2)
+    if len(found)!=1:raise ValueError('Não foi possível localizar a janela exclusiva do TP. Permita pop-ups, feche saídas antigas e tente novamente.')
+    handle=found[0];user.ShowWindow(handle,9)
+    if not user.SetWindowPos(handle,None,destination['left'],destination['top'],destination['width'],destination['height'],0x0004|0x0010):raise ValueError('O Windows não permitiu mover a janela do TP.')
+
 def run(uri):
     import tkinter as tk
     from tkinter import filedialog,messagebox
@@ -61,12 +117,16 @@ def run(uri):
         try: trusted=json.loads(config.read_text())
         except (OSError,ValueError): trusted=[]
         if origin not in trusted:
-            if not messagebox.askyesno('Santtos Redação',f'Permitir que o sistema em {origin} abra o seletor de vídeos e o Explorador neste computador?',parent=root): return
+            if not messagebox.askyesno('Santtos Redação',f'Permitir que o sistema em {origin} abra o seletor de vídeos, o Explorador e posicione a janela do TP nos monitores deste computador?',parent=root): return
             folder.mkdir(parents=True,exist_ok=True);trusted.append(origin);config.write_text(json.dumps(trusted))
         job=request(origin,'claim',{'ticket':ticket});claimed=True
         if job['mode']=='pick':
             path=filedialog.askopenfilename(parent=root,title='Selecionar vídeo para a pauta',filetypes=[('Vídeos','*.mp4 *.mov *.mxf *.mkv *.avi *.wmv *.mts *.m2ts *.ts'),('Todos os arquivos','*.*')])
             result={'status':'ok','path':os.path.normpath(path)} if path else {'status':'cancelled'}
+        elif job['mode']=='screens':
+            result={'status':'ok','screens':monitors()}
+        elif job['mode']=='project':
+            project(job['channel'],job['monitor']);result={'status':'ok'}
         elif job['mode']=='reveal':
             args=explorer_args(job['path'])
             if not Path(args[-1]).is_file(): raise ValueError('O vídeo não foi encontrado neste computador. Confira o caminho e o acesso à pasta de rede.')

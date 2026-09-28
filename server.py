@@ -20,6 +20,7 @@ DATA.mkdir(parents=True, exist_ok=True)
 DB = DATA / 'redacao.sqlite3'
 ROLES = ['admin', 'diretor', 'editor', 'produtor', 'reporter', 'dtv']
 LEAD = ['admin', 'diretor', 'editor', 'produtor']
+STATUSES = {'em_producao':'Em produção','falta_video':'Falta vídeo','pronta':'Pronta','no_ar':'No ar','exibida':'Exibida','derrubada':'Derrubada'}
 TYPES = ['VT', 'ILUSTRA', 'BOLETIM', 'VV', 'CHAMADA', 'VINHETA', 'COMERCIAL', 'OUTRO']
 
 class Problem(Exception):
@@ -41,6 +42,8 @@ def initialize():
         CREATE TABLE IF NOT EXISTS editions(id TEXT PRIMARY KEY, program_id TEXT NOT NULL REFERENCES programs(id), day TEXT NOT NULL, label TEXT NOT NULL, revision INTEGER NOT NULL, payload TEXT NOT NULL, UNIQUE(program_id,day,label));
         CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT, edition_id TEXT NOT NULL REFERENCES editions(id), revision INTEGER NOT NULL, user_id TEXT NOT NULL, user_name TEXT NOT NULL, action TEXT NOT NULL, stamp REAL NOT NULL, payload TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS desktop_jobs(token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL, payload TEXT NOT NULL, claimed INTEGER NOT NULL DEFAULT 0, result TEXT);
+        CREATE TABLE IF NOT EXISTS templates(id TEXT PRIMARY KEY, program_id TEXT NOT NULL REFERENCES programs(id), name TEXT NOT NULL, payload TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0, UNIQUE(program_id,name));
+        CREATE TABLE IF NOT EXISTS sheets(program_id TEXT PRIMARY KEY REFERENCES programs(id), url TEXT NOT NULL, token TEXT NOT NULL, tab TEXT NOT NULL, auto INTEGER NOT NULL DEFAULT 0, edition_id TEXT, generation INTEGER NOT NULL DEFAULT 0, sent_key TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'Não enviado', last_time REAL, retry_at REAL NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS login_attempts(ip TEXT PRIMARY KEY, attempts INTEGER NOT NULL, until REAL NOT NULL);
         ''')
 
@@ -81,6 +84,8 @@ def payload_normalize(payload):
     for story in payload['stories']:
         story['media']=media_clean(story.get('media',[]),story.get('type','VT'))
         story.pop('type',None)
+        story.setdefault('status','no_ar' if payload.get('onair')==story['id'] else 'em_producao')
+        story.setdefault('fixed',False)
     return payload
 
 def story_clean(b, old, user):
@@ -94,6 +99,9 @@ def story_clean(b, old, user):
     media = b.get('media',out.get('media',[]))
     out['media'] = media_clean(media,old.get('type','VT'))
     out.pop('type',None)
+    if user['role'] in LEAD and 'fixed' in b: out['fixed']=bool(b['fixed'])
+    out.setdefault('fixed',False)
+    out.setdefault('status','em_producao')
     out['updated_by'], out['updated_at'] = user['name'], time.time()
     if user['role'] in LEAD:
         out['approved'] = bool(b.get('approved',out.get('approved',False)))
@@ -139,6 +147,9 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/api/events' and not mutate: return self.events()
             if not path.startswith('/api/'):
                 require(not mutate,405,'Método inválido.')
+                if path in ['/sheets-help','/sheets-script']:
+                    name='GOOGLE-SHEETS.txt' if path=='/sheets-help' else 'SanttosSheets.gs'
+                    return self.reply(200,(ROOT/'integracoes'/name).read_bytes(),'text/plain; charset=utf-8')
                 name={'/':'index.html','/tp':'tp.html','/app.js':'app.js','/tp.js':'tp.js','/style.css':'style.css'}.get(path)
                 require(name is not None,404,'Página não encontrada.')
                 mime='text/html; charset=utf-8' if name.endswith('html') else ('text/css; charset=utf-8' if name.endswith('css') else 'text/javascript; charset=utf-8')
@@ -232,18 +243,34 @@ class Handler(BaseHTTPRequestHandler):
                 import ntpath
                 result['title']=ntpath.basename(result['path'])
                 require(result['path'],400,'Caminho vazio.')
+            if result['status']=='ok' and json.loads(job['payload'])['mode']=='screens':
+                screens=b.get('screens');require(isinstance(screens,list) and 0<len(screens)<=32,400,'Lista de monitores inválida.')
+                result['screens']=[]
+                for item in screens:
+                    require(isinstance(item,dict),400,'Monitor inválido.')
+                    out={k:clean(item.get(k,''),100) for k in ['id','label']}
+                    for key in ['left','top','width','height']:
+                        value=item.get(key);require(type(value) is int and -100000<=value<=100000,400,'Dimensões inválidas.')
+                        require(key not in ['width','height'] or value>0,400,'Dimensões inválidas.')
+                        out[key]=value
+                    result['screens'].append(out)
             if result['status']=='error': result['message']=clean(b.get('message','Falha no componente local.'),500)
             c.execute('UPDATE desktop_jobs SET result=? WHERE token=?',(json.dumps(result),token))
             return {'ok':True},None
         user=self.current_user(c)
-        require(not mutate or user['role']!='dtv' or path=='/api/logout' or (path=='/api/desktop/start' and b.get('mode')=='reveal'),403,'O perfil DTV tem acesso de consulta.')
+        require(not mutate or user['role']!='dtv' or path=='/api/logout' or (path=='/api/desktop/start' and b.get('mode') in ['reveal','screens','project']),403,'O perfil DTV tem acesso de consulta.')
         if path=='/api/logout' and mutate:
             jar=cookies.SimpleCookie(self.headers.get('Cookie',''))
             c.execute('DELETE FROM sessions WHERE token=?',(jar['santtos_session'].value,))
             return {'ok':True},{'Set-Cookie':'santtos_session=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict'}
         if path=='/api/desktop/start' and mutate:
-            mode=b.get('mode');require(mode in ['pick','reveal'],400,'Operação inválida.')
+            mode=b.get('mode');require(mode in ['pick','reveal','screens','project'],400,'Operação inválida.')
             payload={'mode':mode}
+            if mode=='project':
+                import re
+                token=clean(b.get('channel',''),32);require(re.fullmatch('[a-f0-9]{32}',token),400,'Tela de TP inválida.')
+                monitor=clean(b.get('monitor',''),100);require(monitor,400,'Selecione o monitor.')
+                payload.update(channel=token,monitor=monitor)
             if mode=='reveal':
                 row=c.execute('SELECT payload FROM editions WHERE id=?',(b.get('edition_id'),)).fetchone()
                 require(row,404,'Edição não encontrada.')
@@ -261,7 +288,7 @@ class Handler(BaseHTTPRequestHandler):
             require(job,404,'Solicitação expirada ou inexistente.')
             return json.loads(job['result']) if job['result'] else {'status':'waiting'},None
         if path=='/api/state' and not mutate:
-            return {'user':{k:user[k] for k in ['id','name','role']},'programs':[dict(r) for r in c.execute('SELECT * FROM programs ORDER BY name')], 'editions':[dict(r) for r in c.execute('SELECT id,program_id,day,label,revision FROM editions ORDER BY day DESC,label')], 'users':[dict(r) for r in c.execute('SELECT id,name,role,login FROM users ORDER BY name')], 'types':TYPES},None
+            return {'user':{k:user[k] for k in ['id','name','role']},'programs':[dict(r) for r in c.execute('SELECT * FROM programs ORDER BY name')], 'editions':[dict(r) for r in c.execute('SELECT id,program_id,day,label,revision FROM editions ORDER BY day DESC,label')], 'users':[dict(r) for r in c.execute('SELECT id,name,role,login FROM users ORDER BY name')], 'types':TYPES,'statuses':STATUSES,'templates':[dict(r) for r in c.execute('SELECT id,program_id,name,is_default FROM templates ORDER BY name')]},None
         if path=='/api/users' and mutate:
             require(user['role']=='admin',403,'Somente o administrador cria usuários.')
             if b.get('action')=='password':
@@ -279,13 +306,67 @@ class Handler(BaseHTTPRequestHandler):
             ident=b.get('id') or uid()
             c.execute('INSERT INTO programs VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, approval=excluded.approval',(ident,name,int(bool(b.get('approval',False)))))
             return {'id':ident},None
+        if path=='/api/sheets':
+            require(user['role'] in LEAD,403,'Somente produção, edição e direção configuram GCs.')
+            pid=b.get('program_id') if mutate else q.get('program_id',[''])[0]
+            require(c.execute('SELECT id FROM programs WHERE id=?',(pid,)).fetchone(),404,'Programa não encontrado.')
+            cfg=c.execute('SELECT * FROM sheets WHERE program_id=?',(pid,)).fetchone()
+            if not mutate:
+                return ({k:cfg[k] for k in ['url','tab','auto','edition_id','state','last_time']}|{'has_token':bool(cfg['token'])}) if cfg else {},None
+            if b.get('action')=='publish':
+                require(cfg,400,'Configure a integração primeiro.')
+                row=c.execute('SELECT id FROM editions WHERE id=? AND program_id=?',(b.get('edition_id'),pid)).fetchone()
+                require(row,400,'Escolha uma edição deste programa.')
+                c.execute("UPDATE sheets SET edition_id=?,generation=generation+1,state='Pendente',retry_at=0 WHERE program_id=?",(row['id'],pid))
+                return {'ok':True},None
+            from sheets_sync import valid_url
+            url=clean(b.get('url',''),1000).strip();require(valid_url(url),400,'Use a URL /exec do aplicativo da Web no Google Apps Script.')
+            token=clean(b.get('token',''),256).strip() or (cfg['token'] if cfg else '')
+            require(len(token)>=24,400,'A chave deve ter pelo menos 24 caracteres.')
+            tab=clean(b.get('tab',''),100).strip();require(tab,400,'Informe a aba de destino.')
+            require(not c.execute('SELECT program_id FROM sheets WHERE url=? AND tab=? AND program_id<>?',(url,tab,pid)).fetchone(),409,'Esta aba já está configurada para outro programa.')
+            c.execute("INSERT INTO sheets(program_id,url,token,tab,auto) VALUES(?,?,?,?,?) ON CONFLICT(program_id) DO UPDATE SET url=excluded.url,token=excluded.token,tab=excluded.tab,auto=excluded.auto,generation=sheets.generation+1,state='Não enviado',edition_id=NULL,retry_at=0",(pid,url,token,tab,int(bool(b.get('auto',False)))))
+            return {'ok':True},None
+        if path=='/api/templates' and mutate:
+            require(user['role'] in LEAD,403,'Somente produção, edição e direção gerenciam modelos.')
+            if b.get('action')=='delete':
+                c.execute('DELETE FROM templates WHERE id=?',(b.get('id'),));return {'ok':True},None
+            row=c.execute('SELECT * FROM editions WHERE id=?',(b.get('edition_id'),)).fetchone()
+            require(row,404,'Escolha uma edição para criar o modelo.')
+            data=payload_normalize(json.loads(row['payload']))
+            stories=[]
+            for story in data['stories']:
+                if b.get('fixed_only',True) and not story['fixed']: continue
+                item=dict(story);item['status']='em_producao';item['approved']=False
+                for key in ['id','updated_at','updated_by','requested_by','requested_at','deadline']:item.pop(key,None)
+                if not b.get('include_media',False):item['media']=[]
+                stories.append(item)
+            require(stories,400,'Nenhuma pauta selecionada. Marque pautas fixas ou inclua todas no modelo.')
+            name=clean(b.get('name',''),100).strip();require(name,400,'Informe o nome do modelo.')
+            default=int(bool(b.get('is_default',True)))
+            if default:c.execute('UPDATE templates SET is_default=0 WHERE program_id=?',(row['program_id'],))
+            previous=c.execute('SELECT id FROM templates WHERE program_id=? AND name=?',(row['program_id'],name)).fetchone()
+            tid=previous['id'] if previous else uid()
+            data={'stories':stories,'start':data['start'],'target':data['target'],'onair':None}
+            c.execute('INSERT INTO templates VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,is_default=excluded.is_default',(tid,row['program_id'],name,json.dumps(data),default))
+            return {'id':tid},None
         if path=='/api/editions' and mutate:
             require(user['role'] in LEAD,403,'Perfil sem permissão.')
             from datetime import date
             day=date.fromisoformat(b['day']).isoformat()
             label=clean(b.get('label','Principal'),80).strip(); require(label,400,'Informe o nome da edição.')
             ident=uid(); payload={'stories':[],'onair':None,'start':'12:00','target':3600}
-            c.execute('INSERT INTO editions VALUES(?,?,?,?,?,?)',(ident,b['program_id'],day,label,0,json.dumps(payload)))
+            template_id=b.get('template_id')
+            if template_id is None:
+                template=c.execute('SELECT * FROM templates WHERE program_id=? AND is_default=1',(b['program_id'],)).fetchone()
+            else:
+                template=c.execute('SELECT * FROM templates WHERE id=? AND program_id=?',(template_id,b['program_id'])).fetchone() if template_id else None
+                require(not template_id or template,400,'Modelo não pertence a este programa.')
+            if template:
+                payload=json.loads(template['payload'])
+                for story in payload['stories']:
+                    story['id']=uid();story['status']='em_producao';story['approved']=False
+            c.execute('INSERT INTO editions VALUES(?,?,?,?,?,?)' ,(ident,b['program_id'],day,label,0,json.dumps(payload)))
             return {'id':ident},None
         if path in ['/api/edition','/api/history']:
             ident=b.get('id') if mutate else q.get('id',[''])[0]
@@ -299,9 +380,15 @@ class Handler(BaseHTTPRequestHandler):
             require(path=='/api/edition',405,'Método inválido.')
             require(b.get('revision')==row['revision'],409,'Outra pessoa alterou esta edição. Seu texto foi mantido na tela. Recarregue a edição antes de tentar salvar novamente.')
             action=b.get('action'); stories=payload['stories']; leader=user['role'] in LEAD
-            if action=='add':
+            if action in ['add','request']:
                 story={'id':uid(),'owner':user['id'],'title':'Nova pauta','tp':'','gc_title':'','gc_secondary':'','gc_main':'','notes':'','reporter':user['name'],'media':[],'duration':0,'approved':False}
-                story=story_clean(b.get('story',{}),story,user); stories.append(story)
+                story=story_clean(b.get('story',{}),story,user)
+                if action=='request':
+                    require(leader,403,'Somente produção, edição e direção solicitam pautas.')
+                    assignee=c.execute('SELECT id,name,role FROM users WHERE id=?',(b.get('assignee'),)).fetchone()
+                    require(assignee and assignee['role']!='dtv',400,'Escolha um responsável que possa editar.')
+                    story.update(owner=assignee['id'],reporter=assignee['name'],requested_by=user['name'],requested_at=time.time(),deadline=clean(b.get('deadline',''),100))
+                stories.append(story)
             elif action in ['edit','remove','video_save','video_remove']:
                 story=next((s for s in stories if s['id']==b.get('story_id')),None)
                 require(story,404,'Pauta não encontrada.')
@@ -326,6 +413,19 @@ class Handler(BaseHTTPRequestHandler):
                     story['updated_by'],story['updated_at']=user['name'],time.time()
                     if user['role']=='reporter': story['approved']=False
                 else: stories[stories.index(story)]=story_clean(b.get('story',{}),story,user)
+            elif action=='status':
+                story=next((x for x in stories if x['id']==b.get('story_id')),None)
+                require(story,404,'Pauta não encontrada.')
+                status=b.get('status');require(status in STATUSES,400,'Situação inválida.')
+                require(leader or (story['owner']==user['id'] and status in ['em_producao','falta_video','pronta'] and story['status'] not in ['no_ar','exibida','derrubada']),403,'Seu perfil não pode realizar esta mudança.')
+                if status=='no_ar':
+                    require(story['status']!='derrubada',409,'Retorne a pauta derrubada antes de colocá-la no ar.')
+                    require(not row['approval'] or story['approved'],409,'Esta pauta precisa de aprovação.')
+                    for item in stories:
+                        if item['id']==payload['onair'] and item['id']!=story['id']:item['status']='exibida'
+                    payload['onair']=story['id']
+                elif payload['onair']==story['id']:payload['onair']=None
+                story['status']=status;story['updated_by']=user['name'];story['updated_at']=time.time()
             elif action=='reorder':
                 require(user['role'] in ['admin','diretor','editor'],403,'Somente editor e diretor alteram a ordem.')
                 order=b.get('order',[])
@@ -336,6 +436,10 @@ class Handler(BaseHTTPRequestHandler):
                 current=next((s for s in stories if s['id']==b.get('story_id')),None)
                 require(b.get('story_id') is None or current,400,'Pauta não encontrada.')
                 require(not current or not row['approval'] or current['approved'],409,'Esta pauta precisa de aprovação.')
+                require(not current or current['status']!='derrubada',409,'Retorne a pauta derrubada antes de colocá-la no ar.')
+                for item in stories:
+                    if item['id']==payload['onair']:item['status']='exibida'
+                if current:current['status']='no_ar'
                 payload['onair']=b.get('story_id')
             elif action=='timing':
                 require(leader,403,'Perfil sem permissão.')
@@ -348,17 +452,20 @@ class Handler(BaseHTTPRequestHandler):
                 require(not payload['onair'],409,'Encerre o estado no ar antes de restaurar.')
                 old=c.execute('SELECT payload FROM history WHERE id=? AND edition_id=?',(b.get('history_id'),ident)).fetchone()
                 require(old,404,'Versão não encontrada.')
-                payload=json.loads(old['payload']);payload['onair']=None
+                payload=payload_normalize(json.loads(old['payload']));payload['onair']=None
+                for item in payload['stories']:
+                    if item['status']=='no_ar':item['status']='em_producao'
             else: raise Problem(400,'Ação inválida.')
             # The history stores the state BEFORE the named action, allowing undo.
             c.execute('INSERT INTO history(edition_id,revision,user_id,user_name,action,stamp,payload) VALUES(?,?,?,?,?,?,?)',(ident,row['revision'],user['id'],user['name'],action,time.time(),row['payload']))
             c.execute('UPDATE editions SET revision=revision+1,payload=? WHERE id=?',(json.dumps(payload,ensure_ascii=False),ident))
-            return {'ok':True,'revision':row['revision']+1,**({'story_id':story['id']} if action=='add' else {}),**({'media_index':index} if action=='video_save' else {})},None
+            return {'ok':True,'revision':row['revision']+1,**({'story_id':story['id']} if action in ['add','request'] else {}),**({'media_index':index} if action=='video_save' else {})},None
         if path=='/api/gcs' and not mutate:
             row=c.execute('SELECT e.payload,p.approval FROM editions e JOIN programs p ON p.id=e.program_id WHERE e.id=?',(q.get('id',[''])[0],)).fetchone()
             require(row,404,'Edição não encontrada.')
             rows=[['titulo','texto_secundario','texto_principal']]
             for s in json.loads(row['payload'])['stories']:
+                if s.get('status')=='derrubada': continue
                 if row['approval'] and not s['approved']: continue
                 if not any(s.get(k) for k in ['gc_title','gc_secondary','gc_main']): continue
                 cells=[s.get(k,'') for k in ['gc_title','gc_secondary','gc_main']]
@@ -371,7 +478,9 @@ def main():
     import argparse
     parser=argparse.ArgumentParser();parser.add_argument('--host',default='0.0.0.0');parser.add_argument('--port',type=int,default=8790);parser.add_argument('--open',action='store_true')
     args=parser.parse_args();initialize()
-    print(f'Santtos Redação 0.1.3\nAbra http://localhost:{args.port} neste computador para criar o administrador.\nNa rede: http://IP-DESTE-PC:{args.port}\nDados: {DATA}\nCtrl+C encerra o servidor.',flush=True)
+    print(f'Santtos Redação 0.2.0\nAbra http://localhost:{args.port} neste computador para criar o administrador.\nNa rede: http://IP-DESTE-PC:{args.port}\nDados: {DATA}\nCtrl+C encerra o servidor.',flush=True)
+    from sheets_sync import start_worker
+    start_worker(connection)
     httpd=ThreadingHTTPServer((args.host,args.port),Handler)
     if args.open:
         import threading, webbrowser

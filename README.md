@@ -1,4 +1,4 @@
-# Santtos Redação — 0.1.3
+# Santtos Redação — 0.2.0
 
 NRCS local da redação: programas, edições, espelho, pautas, GCs, vídeos por caminho e teleprompter sincronizado. Requer Python 3.11+; atualização pelo Git requer Git para Windows.
 
@@ -22,7 +22,7 @@ Depois execute:
 INICIAR.bat
 ```
 
-Para escolher vídeos e revelar arquivos no Explorador, execute também `INSTALAR-INTEGRACAO-WINDOWS.bat` em cada PC que usa essas funções. Ao mudar o local da instalação, execute esse instalador novamente.
+Para escolher vídeos, revelar arquivos no Explorador e projetar o TP em monitores pela rede local, execute também `INSTALAR-INTEGRACAO-WINDOWS.bat` em cada PC que usa essas funções. Ao mudar o local da instalação, execute esse instalador novamente.
 
 ## Próximas atualizações
 
@@ -31,13 +31,24 @@ Pare o servidor com Ctrl+C na janela dele. No CMD:
 ```cmd
 cd /d C:\SanttosRedacao
 ATUALIZAR.bat
+INSTALAR-INTEGRACAO-WINDOWS.bat
 INICIAR.bat
 ```
 
 O atualizador verifica o repositório e a branch, recusa alterações locais, cria backup consistente do banco quando existente e executa `git pull --ff-only origin main`. Não apaga dados nem força conflitos. Ele verifica a porta padrão 8790; se usar outra porta, você também deve parar o servidor antes da atualização.
 
-Atualize o navegador com Ctrl+F5 após uma mudança de versão. Para a correção de TP 0.1.3, reabra a saída do apresentador pelo botão uma vez; as próximas reordenações atualizam com a aba aberta.
+Atualize o navegador com Ctrl+F5 após uma mudança de versão e reabra a saída do apresentador. Atualize também a pasta e a integração Windows nos computadores que operam o TP; não é necessário iniciar outro servidor nos clientes.
 
 `data`, `backups`, bancos, logs e arquivos `.env` estão excluídos do Git. Backup externo continua importante; `.gitignore` não substitui backup.
 
 Consulte [LEIA-ME.md](LEIA-ME.md) para operação e [VALIDACAO.md](VALIDACAO.md) para testes e limitações. A interface e a integração nativa ainda exigem ensaio no Windows da emissora.
+
+## Novidades 0.2.0
+
+- Situação de cada pauta no espelho: em produção, falta vídeo, pronta, no ar, exibida e derrubada.
+- Solicitação de pautas com responsável, prazo e orientações; filtro Minhas pautas.
+- Pautas fixas e modelos de edição por programa, com cópias independentes a cada dia.
+- Publicação de GCs direto no Google Sheets via Apps Script, com sincronização automática opcional da edição publicada e estado de envio.
+- TP com detecção e seleção do monitor de projeção e controle deslizante de fonte atualizado durante o movimento.
+
+Para o Google Sheets, siga [a configuração inicial](integracoes/GOOGLE-SHEETS.txt). O código do Apps Script está incluído no repositório e também pode ser aberto pelo botão Google Sheets dentro do sistema. É necessário implantar o script na sua planilha; a instalação do Santtos sozinha não autoriza a conta Google.

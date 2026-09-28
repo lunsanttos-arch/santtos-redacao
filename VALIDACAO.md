@@ -1,4 +1,4 @@
-# Validação — Santtos Redação 0.1.3
+# Validação — Santtos Redação 0.2.0
 
 Data: 21/09/2026. Ambiente de execução: Linux, Python 3.12 e Node.js 24.
 
@@ -42,7 +42,7 @@ Verificados também: sintaxe dos dois arquivos JavaScript e compilação Python.
 - Windows, execução do BAT e regras do Firewall.
 - Rolagem suave, preservação exata da posição com fontes reais, mudança de tamanho de tela, desempenho do segundo monitor e espelhamento no equipamento de TP.
 - Ensaio prolongado de um programa ao vivo.
-- Google Sheets e vMix reais: integração automática ainda não implementada.
+- Google Sheets e vMix reais: a integração 0.2.0 foi testada com envio simulado, sem conta Google ou vMix conectados.
 - Leitura, duração ou existência dos arquivos de vídeo: o sistema apenas salva caminhos.
 - Segurança para exposição pública: o piloto foi preparado para rede interna, sem TLS.
 
@@ -82,3 +82,24 @@ O novo teste HTTP abre o fluxo de eventos autenticado, mantém a mesma conexão 
 O JavaScript real foi executado com DOM e eventos simulados para conferir: atualização disparada por notificação; primeira pauta muda no topo antes da leitura; pauta atual e deslocamento preservados durante a leitura; repetição da atualização após erro de renderização; apresentador recebe nova ordem sem operador; mensagem do operador com revisão antiga é ignorada.
 
 Limitação: estes testes não são testes visuais em navegador real. Não foi possível reproduzir o ambiente Windows/Chrome da emissora; não se afirma que a causa observada ali foi reproduzida integralmente. Foi corrigida a dependência da tela do apresentador em relação ao operador e reforçada a entrega e recuperação das atualizações. A suavidade e o ponto de leitura com layout real ainda exigem ensaio.
+
+## Versão 0.2.0 — 28/09/2026
+
+Verificados nesta versão: 33 testes HTTP/servidor, 5 testes de entrega Google Sheets, 4 testes de argumentos do componente Windows, 12 cenários de lógica do TP, 2 cenários da tela do apresentador e um teste do Apps Script com planilha simulada. Todos passaram. Sintaxe dos scripts JavaScript e compilação Python também verificadas.
+
+Os cenários novos cobrem permissões de situação e solicitações; transição de No ar para Exibida; retirada de pautas derrubadas dos GCs e do TP; modelos com IDs independentes, escopo por programa e cópia opcional de mídia; sigilo da chave de integração na API; edição publicada fixa; atualização de ordem dos GCs; falha de envio e repetição; proteção contra confirmação de uma publicação antiga; envio manual versus automático; três colunas do Apps Script, limpeza de linhas antigas, rejeição de chave errada e proteção contra fórmulas; protocolo de detecção/projeção com DTV; atualização da fonte pelo slider; seleção de monitor com coordenadas negativas; aviso de pop-up bloqueado.
+
+Os testes usam SQLite/HTTP reais no servidor, DOM simulado nos scripts de tela e envio simulado para Google. A movimentação nativa da janela, detecção real de monitores, permissão do navegador, Apps Script publicado, autenticação Google e atualização do vMix NÃO foram executados neste ambiente Linux. O TP deve ser ensaiado no Windows e no monitor utilizado pela emissora.
+
+Para repetir:
+
+```text
+python tests/test_server.py
+python tests/test_desktop.py
+python tests/test_sheets.py
+node tests/test_tp.cjs
+node tests/test_tp_presenter.cjs
+node tests/test_sheets_script.cjs
+```
+
+Ensaio adicional na emissora: solicite uma pauta a um repórter e edite com a conta dele; crie uma edição com modelo fixo e altere-a sem modificar a origem; detecte e selecione o segundo monitor do TP; arraste o slider durante a leitura; configure uma aba de teste do Sheets, publique GCs, inverta duas pautas e derrube uma; confirme as três colunas e a remoção da linha antiga, depois confira o vMix.
