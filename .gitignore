@@ -1,0 +1,15 @@
+# Dados locais nunca devem ir ao Git
+/data/
+/backups/
+.env
+.env.*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.log
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.zip
