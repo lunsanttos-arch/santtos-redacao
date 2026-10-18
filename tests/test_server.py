@@ -296,6 +296,40 @@ class Contracts(unittest.TestCase):
         self.write('onair',story_id=None);self.write('restore',history_id=hid)
         self.assertIsNone(self.read()['payload']['onair']);self.assertEqual(self.read()['payload']['stories'][0]['status'],'em_producao')
 
+    def test_34_material_folder_and_final_video_permissions(self):
+        folder=r'\\SERVIDOR\Materiais\Educação'
+        sid=self.add(self.reporter1,material_folder=folder)
+        video={'title':'VT final','path':r'C:\Videos\final.mp4','type':'VT'}
+        self.assertEqual(self.read()['payload']['stories'][0]['material_folder'],folder)
+        revision=self.read()['revision']
+        for actor in [self.reporter1,self.produtor]:
+            self.assertEqual(self.write('video_save',actor,story_id=sid,media_index=None,video=video)[0],403)
+            self.assertEqual(self.write('edit',actor,story_id=sid,story={'media':[video]})[0],403)
+            self.assertEqual(self.write('add',actor,story={'title':'Tentativa','media':[video]})[0],403)
+        self.assertEqual(self.read()['revision'],revision)
+        self.assertEqual(self.write('video_save',self.editor,story_id=sid,media_index=None,video=video)[0],200)
+        self.assertEqual(self.write('edit',self.reporter1,story_id=sid,story={'tp':'Texto atualizado','material_folder':folder+' revisada'})[0],200)
+        story=self.read()['payload']['stories'][0]
+        self.assertEqual(story['media'],[video])
+        self.assertEqual(story['material_folder'],folder+' revisada')
+        self.assertEqual(self.write('edit',self.reporter1,story_id=sid,story={'media':[]})[0],403)
+        self.assertEqual(self.write('video_remove',self.reporter1,story_id=sid,media_index=0)[0],403)
+        self.assertEqual(self.write('video_remove',self.editor,story_id=sid,media_index=0)[0],200)
+
+    def test_35_script_persists_separately_from_tp(self):
+        script='ABERTURA — imagens da escola\nOFF: Educação & cultura\nSONORA: professora'
+        sid=self.add(self.reporter1,script=script,tp='Cabeça para o apresentador')
+        story=self.read()['payload']['stories'][0]
+        self.assertEqual(story['script'],script)
+        self.assertEqual(story['tp'],'Cabeça para o apresentador')
+        self.assertEqual(self.write('edit',self.reporter2,story_id=sid,story={'script':'Sem permissão'})[0],403)
+        self.assertEqual(self.write('edit',self.editor,story_id=sid,story={'script':script+'\nENCERRAMENTO'})[0],200)
+        self.assertEqual(self.read()['payload']['stories'][0]['script'],script+'\nENCERRAMENTO')
+        self.assertEqual(self.write('edit',self.reporter1,story_id=sid,story={'notes':'Observações'})[0],200)
+        self.assertEqual(self.read()['payload']['stories'][0]['script'],script+'\nENCERRAMENTO')
+        self.assertEqual(self.write('edit',self.reporter1,story_id=sid,story={'script':''})[0],200)
+        self.assertEqual(self.read()['payload']['stories'][0]['script'],'')
+
 if __name__=='__main__':
     try: unittest.main(verbosity=2)
     finally: httpd.shutdown();TMP.cleanup()

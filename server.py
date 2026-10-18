@@ -20,6 +20,7 @@ DATA.mkdir(parents=True, exist_ok=True)
 DB = DATA / 'redacao.sqlite3'
 ROLES = ['admin', 'diretor', 'editor', 'produtor', 'reporter', 'dtv']
 LEAD = ['admin', 'diretor', 'editor', 'produtor']
+VIDEO_EDITORS = ['admin', 'diretor', 'editor']
 STATUSES = {'em_producao':'Em produção','falta_video':'Falta vídeo','pronta':'Pronta','no_ar':'No ar','exibida':'Exibida','derrubada':'Derrubada'}
 TYPES = ['VT', 'ILUSTRA', 'BOLETIM', 'VV', 'CHAMADA', 'VINHETA', 'COMERCIAL', 'OUTRO']
 
@@ -86,11 +87,13 @@ def payload_normalize(payload):
         story.pop('type',None)
         story.setdefault('status','no_ar' if payload.get('onair')==story['id'] else 'em_producao')
         story.setdefault('fixed',False)
+        story.setdefault('material_folder','')
+        story.setdefault('script','')
     return payload
 
 def story_clean(b, old, user):
     out = dict(old)
-    for k, limit in [('title',200),('tp',40000),('gc_title',200),('gc_secondary',500),('gc_main',500),('notes',5000),('reporter',100)]:
+    for k, limit in [('title',200),('tp',40000),('gc_title',200),('gc_secondary',500),('gc_main',500),('notes',5000),('reporter',100),('material_folder',2000),('script',40000)]:
         if k in b: out[k] = clean(b[k],limit)
     require(out.get('title','').strip(),400,'A pauta precisa de uma retranca.')
     duration = b.get('duration',out.get('duration',0))
@@ -98,6 +101,7 @@ def story_clean(b, old, user):
     out['duration'] = duration
     media = b.get('media',out.get('media',[]))
     out['media'] = media_clean(media,old.get('type','VT'))
+    require(user['role'] in VIDEO_EDITORS or out['media']==old.get('media',[]),403,'Somente o editor cadastra ou altera o vídeo final.')
     out.pop('type',None)
     if user['role'] in LEAD and 'fixed' in b: out['fixed']=bool(b['fixed'])
     out.setdefault('fixed',False)
@@ -398,6 +402,7 @@ class Handler(BaseHTTPRequestHandler):
                     require(payload['onair']!=story['id'],409,'Tire a pauta do ar antes de removê-la.')
                     stories.remove(story)
                 elif action in ['video_save','video_remove']:
+                    require(user['role'] in VIDEO_EDITORS,403,'Somente o editor cadastra ou altera o vídeo final.')
                     index=b.get('media_index')
                     require(index is None or (type(index) is int and 0<=index<len(story['media'])),400,'Vídeo não encontrado. Recarregue a pauta.')
                     if action=='video_save':
