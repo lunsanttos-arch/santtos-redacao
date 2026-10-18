@@ -26,6 +26,10 @@ Para escolher vídeos, revelar arquivos no Explorador e projetar o TP em monitor
 
 ## Próximas atualizações
 
+Para fazer atualização, registro da integração Windows e inicialização em sequência, pare o servidor com Ctrl+C e dê dois cliques em **ATUALIZAR-E-INICIAR.bat**. Ele mantém o backup e as verificações do atualizador e interrompe o processo se uma etapa falhar. A integração é registrada para o usuário do Windows que executar o arquivo. Depois, pressione Ctrl+F5 no navegador.
+
+Na primeira vez, use `ATUALIZAR.bat` para baixar esse novo arquivo. Nos PCs clientes, continue usando apenas `INSTALAR-INTEGRACAO-WINDOWS.bat`; o arquivo combinado inicia o servidor e deve ser usado no computador servidor.
+
 Pare o servidor com Ctrl+C na janela dele. No CMD:
 
 ```cmd
