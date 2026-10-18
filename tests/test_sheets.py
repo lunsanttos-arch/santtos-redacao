@@ -53,4 +53,8 @@ class SheetsDelivery(unittest.TestCase):
         for url in ['http://script.google.com/macros/s/a/exec','https://script.google.com.evil/macros/s/a/exec','https://user:pass@script.google.com/macros/s/a/exec','https://script.google.com/macros/s/a/dev']:
             self.assertFalse(sync.valid_url(url))
 
+    def test_next_day_story_is_not_published_today(self):
+        payload={'stories':[{'status':'proximo_dia','gc_main':'Amanhã'},{'status':'pronta','gc_main':'Hoje'}]}
+        self.assertEqual(sync.rows_for(payload,False),[['titulo','texto_secundario','texto_principal'],['','','Hoje']])
+
 if __name__=='__main__':unittest.main(verbosity=2)

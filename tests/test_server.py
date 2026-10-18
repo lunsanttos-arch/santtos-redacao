@@ -379,6 +379,75 @@ class Contracts(unittest.TestCase):
         payload=call(client(),'desktop/claim',{'ticket':job['ticket']})[1]
         self.assertEqual(payload['initial_dir'],folder)
 
+    def test_40_next_day_creates_copy_and_is_repeatable(self):
+        with server.connection() as c:c.execute('UPDATE editions SET day=? WHERE id=?',('2026-12-31',self.edition))
+        sid=self.add(self.reporter1,title='Educação',script='Roteiro',material_folder=r'\\SERVIDOR\Materiais',tp='Texto',gc_main='GC',approved=True)
+        original=self.read()['payload']['stories'][0]
+        self.assertEqual(self.write('status',self.reporter1,story_id=sid,status='proximo_dia')[0],200)
+        targets=[e for e in call(self.admin,'state')[1]['editions'] if e['program_id']==self.program and e['day']=='2027-01-01' and e['label']==self._testMethodName]
+        self.assertEqual(len(targets),1)
+        target=call(self.admin,'edition?id='+targets[0]['id'])[1]
+        copied=target['payload']['stories'][0]
+        self.assertNotEqual(copied['id'],sid)
+        for key in ['owner','title','script','material_folder','tp','gc_main','media']:self.assertEqual(copied[key],original[key])
+        self.assertEqual(copied['status'],'em_producao');self.assertFalse(copied['approved'])
+        self.assertEqual(self.read()['payload']['stories'][0]['status'],'proximo_dia')
+        self.assertEqual(call(self.admin,'gcs?id='+self.edition)[1]['rows'],[['titulo','texto_secundario','texto_principal']])
+        self.write('status',story_id=sid,status='em_producao')
+        self.write('status',story_id=sid,status='proximo_dia')
+        self.assertEqual(len(call(self.admin,'edition?id='+target['id'])[1]['payload']['stories']),1)
+        self.write('edit',story_id=sid,story={'tp':'Texto modificado'})
+        self.assertEqual(call(self.admin,'edition?id='+target['id'])[1]['payload']['stories'][0]['tp'],'Texto')
+
+    def test_41_next_day_reuses_edition_and_avoids_concurrent_duplicates(self):
+        target_id=call(self.admin,'editions',{'program_id':self.program,'day':'2026-09-22','label':self._testMethodName})[1]['id']
+        target=call(self.admin,'edition?id='+target_id)[1]
+        call(self.admin,'edition',{'id':target_id,'revision':target['revision'],'action':'add','story':{'title':'Já existente'}})
+        sid=self.add(self.reporter1,gc_main='Adiada')
+        self.assertEqual(self.write('status',self.reporter2,story_id=sid,status='proximo_dia')[0],403)
+        revision=self.read()['revision']
+        def defer(_):return call(self.admin,'edition',{'id':self.edition,'revision':revision,'action':'status','story_id':sid,'status':'proximo_dia'})[0]
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:results=list(pool.map(defer,range(2)))
+        self.assertEqual(sorted(results),[200,409])
+        result=call(self.admin,'edition?id='+target_id)[1]
+        self.assertEqual(len(result['payload']['stories']),2)
+        self.assertEqual(result['payload']['stories'][0]['title'],'Já existente')
+        self.assertEqual(len([e for e in call(self.admin,'state')[1]['editions'] if e['day']=='2026-09-22' and e['label']==self._testMethodName]),1)
+
+    def test_42_tp_marks_onair_exhibited_and_final_completion(self):
+        one,two=self.add(tp='Primeira'),self.add(tp='Segunda')
+        self.assertTrue(call(self.dtv,'edition?id='+self.edition)[1]['tp_control'])
+        self.assertFalse(call(self.reporter1,'edition?id='+self.edition)[1]['tp_control'])
+        for actor in [self.reporter1,self.editor]:self.assertEqual(self.write('tp_onair',actor,story_id=one)[0],403)
+        self.assertEqual(self.write('tp_onair',self.dtv,story_id=one)[0],200)
+        revision=self.read()['revision']
+        self.assertEqual(self.write('tp_onair',self.dtv,story_id=one)[0],200)
+        self.assertEqual(self.read()['revision'],revision)
+        self.assertEqual(self.write('tp_onair',self.dtv,story_id=two)[0],200)
+        current=self.read();stories=current['payload']['stories']
+        self.assertEqual([s['status'] for s in stories],['exibida','no_ar'])
+        self.assertEqual(current['payload']['onair'],two)
+        self.assertEqual(self.write('tp_finish',self.dtv,story_id=one)[0],409)
+        self.assertEqual(self.write('tp_finish',self.dtv,story_id=two)[0],200)
+        self.assertIsNone(self.read()['payload']['onair'])
+        self.assertEqual([s['status'] for s in self.read()['payload']['stories']],['exibida','exibida'])
+        revision=self.read()['revision'];self.write('tp_finish',self.dtv,story_id=two)
+        self.assertEqual(self.read()['revision'],revision)
+
+    def test_43_tp_respects_revision_approval_and_deferred_status(self):
+        sid=self.add(self.reporter1,tp='Pendente')
+        call(self.admin,'programs',{'id':self.program,'name':'Aprovação TP','approval':True})
+        self.assertEqual(self.write('tp_onair',self.dtv,story_id=sid)[0],409)
+        self.write('edit',story_id=sid,story={'approved':True})
+        revision=self.read()['revision']
+        self.write('edit',story_id=sid,story={'tp':'Texto novo'})
+        self.assertEqual(call(self.dtv,'edition',{'id':self.edition,'revision':revision,'action':'tp_onair','story_id':sid})[0],409)
+        self.assertEqual(self.write('tp_onair',self.dtv,story_id=sid)[0],200)
+        self.write('status',story_id=sid,status='proximo_dia')
+        self.assertIsNone(self.read()['payload']['onair'])
+        self.assertEqual(self.write('tp_onair',self.dtv,story_id=sid)[0],409)
+        call(self.admin,'programs',{'id':self.program,'name':'Sem aprovação','approval':False})
+
 if __name__=='__main__':
     try: unittest.main(verbosity=2)
     finally: httpd.shutdown();TMP.cleanup()

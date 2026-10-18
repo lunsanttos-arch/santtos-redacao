@@ -21,7 +21,7 @@ DB = DATA / 'redacao.sqlite3'
 ROLES = ['admin', 'diretor', 'editor', 'produtor', 'reporter', 'dtv']
 LEAD = ['admin', 'diretor', 'editor', 'produtor']
 VIDEO_EDITORS = ['admin', 'diretor', 'editor']
-STATUSES = {'em_producao':'Em produção','falta_video':'Falta vídeo','pronta':'Pronta','no_ar':'No ar','exibida':'Exibida','derrubada':'Derrubada'}
+STATUSES = {'em_producao':'Em produção','falta_video':'Falta vídeo','pronta':'Pronta','no_ar':'No ar','exibida':'Exibida','derrubada':'Derrubada','proximo_dia':'Próximo dia'}
 TYPES = ['VT', 'ILUSTRA', 'BOLETIM', 'VV', 'CHAMADA', 'VINHETA', 'COMERCIAL', 'OUTRO']
 
 class Problem(Exception):
@@ -45,10 +45,43 @@ def initialize():
         CREATE TABLE IF NOT EXISTS desktop_jobs(token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL, payload TEXT NOT NULL, claimed INTEGER NOT NULL DEFAULT 0, result TEXT);
         CREATE TABLE IF NOT EXISTS templates(id TEXT PRIMARY KEY, program_id TEXT NOT NULL REFERENCES programs(id), name TEXT NOT NULL, payload TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0, UNIQUE(program_id,name));
         CREATE TABLE IF NOT EXISTS sheets(program_id TEXT PRIMARY KEY REFERENCES programs(id), url TEXT NOT NULL, token TEXT NOT NULL, tab TEXT NOT NULL, auto INTEGER NOT NULL DEFAULT 0, edition_id TEXT, generation INTEGER NOT NULL DEFAULT 0, sent_key TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'Não enviado', last_time REAL, retry_at REAL NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS story_carryovers(source_edition TEXT NOT NULL, source_story TEXT NOT NULL, target_edition TEXT NOT NULL, target_story TEXT NOT NULL, PRIMARY KEY(source_edition,source_story));
         CREATE TABLE IF NOT EXISTS login_attempts(ip TEXT PRIMARY KEY, attempts INTEGER NOT NULL, until REAL NOT NULL);
         ''')
 
 def uid(): return secrets.token_hex(12)
+def new_edition_payload(c,program_id,template_id=None,fallback=None):
+    if template_id is None:
+        template=c.execute('SELECT * FROM templates WHERE program_id=? AND is_default=1',(program_id,)).fetchone()
+    else:
+        template=c.execute('SELECT * FROM templates WHERE id=? AND program_id=?',(template_id,program_id)).fetchone() if template_id else None
+        require(not template_id or template,400,'Modelo não pertence a este programa.')
+    payload=json.loads(template['payload']) if template else {'stories':[],'onair':None,'start':(fallback or {}).get('start','12:00'),'target':(fallback or {}).get('target',3600)}
+    for story in payload['stories']:
+        story['id']=uid();story['status']='em_producao';story['approved']=False
+    return payload
+
+def carry_story_to_next_day(c,row,story,user):
+    # Both editions and the deduplication record commit in the same transaction.
+    from datetime import date,timedelta
+    source_day=date.fromisoformat(row['day'])
+    require(source_day<date.max,400,'Não há uma data seguinte válida.')
+    day=(source_day+timedelta(days=1)).isoformat()
+    previous=c.execute('SELECT target_edition,target_story FROM story_carryovers WHERE source_edition=? AND source_story=?',(row['id'],story['id'])).fetchone()
+    if previous:return dict(previous)
+    target=c.execute('SELECT * FROM editions WHERE program_id=? AND day=? AND label=?',(row['program_id'],day,row['label'])).fetchone()
+    if not target:
+        target_id=uid();data=new_edition_payload(c,row['program_id'],fallback=json.loads(row['payload']))
+        c.execute('INSERT INTO editions VALUES(?,?,?,?,?,?)',(target_id,row['program_id'],day,row['label'],0,json.dumps(data,ensure_ascii=False)))
+        target=c.execute('SELECT * FROM editions WHERE id=?',(target_id,)).fetchone()
+    data=payload_normalize(json.loads(target['payload']))
+    copied=json.loads(json.dumps(story));copied.update(id=uid(),status='em_producao',approved=False,updated_by=user['name'],updated_at=time.time())
+    data['stories'].append(copied)
+    c.execute('INSERT INTO history(edition_id,revision,user_id,user_name,action,stamp,payload) VALUES(?,?,?,?,?,?,?)',(target['id'],target['revision'],user['id'],user['name'],'proximo_dia',time.time(),target['payload']))
+    c.execute('UPDATE editions SET revision=revision+1,payload=? WHERE id=?',(json.dumps(data,ensure_ascii=False),target['id']))
+    c.execute('INSERT INTO story_carryovers VALUES(?,?,?,?)',(row['id'],story['id'],target['id'],copied['id']))
+    return {'target_edition':target['id'],'target_story':copied['id']}
+
 def password_hash(password, salt): return hashlib.pbkdf2_hmac('sha256', password.encode(), bytes.fromhex(salt), 310000).hex()
 def require(condition, status, message):
     if not condition: raise Problem(status, message)
@@ -264,7 +297,7 @@ class Handler(BaseHTTPRequestHandler):
         user=self.current_user(c)
         require(user['role']!='dtv' or path in ['/api/state','/api/edition','/api/logout','/api/desktop/start','/api/desktop/result'],403,'DTV acessa somente os vídeos prontos e o TP.')
         require(not mutate or user['role']!='editor' or path in ['/api/logout','/api/desktop/start','/api/edition'],403,'O editor consulta o material e envia somente os vídeos finais.')
-        require(not mutate or user['role']!='dtv' or path=='/api/logout' or (path=='/api/desktop/start' and b.get('mode') in ['reveal','screens','project']),403,'O perfil DTV tem acesso de consulta.')
+        require(not mutate or user['role']!='dtv' or path=='/api/logout' or (path=='/api/desktop/start' and b.get('mode') in ['reveal','screens','project']) or (path=='/api/edition' and b.get('action') in ['tp_onair','tp_finish']),403,'O perfil DTV tem acesso de consulta.')
         if path=='/api/logout' and mutate:
             jar=cookies.SimpleCookie(self.headers.get('Cookie',''))
             c.execute('DELETE FROM sessions WHERE token=?',(jar['santtos_session'].value,))
@@ -369,17 +402,7 @@ class Handler(BaseHTTPRequestHandler):
             from datetime import date
             day=date.fromisoformat(b['day']).isoformat()
             label=clean(b.get('label','Principal'),80).strip(); require(label,400,'Informe o nome da edição.')
-            ident=uid(); payload={'stories':[],'onair':None,'start':'12:00','target':3600}
-            template_id=b.get('template_id')
-            if template_id is None:
-                template=c.execute('SELECT * FROM templates WHERE program_id=? AND is_default=1',(b['program_id'],)).fetchone()
-            else:
-                template=c.execute('SELECT * FROM templates WHERE id=? AND program_id=?',(template_id,b['program_id'])).fetchone() if template_id else None
-                require(not template_id or template,400,'Modelo não pertence a este programa.')
-            if template:
-                payload=json.loads(template['payload'])
-                for story in payload['stories']:
-                    story['id']=uid();story['status']='em_producao';story['approved']=False
+            ident=uid(); payload=new_edition_payload(c,b['program_id'],b.get('template_id'))
             c.execute('INSERT INTO editions VALUES(?,?,?,?,?,?)' ,(ident,b['program_id'],day,label,0,json.dumps(payload)))
             return {'id':ident},None
         if path in ['/api/edition','/api/history']:
@@ -392,8 +415,8 @@ class Handler(BaseHTTPRequestHandler):
             if not mutate:
                 if user['role']=='dtv':
                     stories=[{k:s[k] for k in ['id','title','tp','media','status','approved']} for s in payload['stories']]
-                    return {**{k:row[k] for k in ['id','program_id','day','label','revision','approval']},'payload':{'stories':stories}},None
-                return {**dict(row),'payload':payload},None
+                    return {**{k:row[k] for k in ['id','program_id','day','label','revision','approval']},'payload':{'stories':stories,'onair':payload['onair']},'tp_control':True},None
+                return {**dict(row),'payload':payload,'tp_control':user['role'] in ['admin','diretor','produtor']},None
             require(path=='/api/edition',405,'Método inválido.')
             require(b.get('revision')==row['revision'],409,'Outra pessoa alterou esta edição. Seu texto foi mantido na tela. Recarregue a edição antes de tentar salvar novamente.')
             action=b.get('action'); stories=payload['stories']; leader=user['role'] in LEAD
@@ -436,9 +459,10 @@ class Handler(BaseHTTPRequestHandler):
                 story=next((x for x in stories if x['id']==b.get('story_id')),None)
                 require(story,404,'Pauta não encontrada.')
                 status=b.get('status');require(status in STATUSES,400,'Situação inválida.')
-                require(leader or (story['owner']==user['id'] and status in ['em_producao','falta_video','pronta'] and story['status'] not in ['no_ar','exibida','derrubada']),403,'Seu perfil não pode realizar esta mudança.')
+                require(leader or (story['owner']==user['id'] and status in ['em_producao','falta_video','pronta','proximo_dia'] and story['status'] not in ['no_ar','exibida','derrubada']),403,'Seu perfil não pode realizar esta mudança.')
+                if status=='proximo_dia':carry_story_to_next_day(c,row,story,user)
                 if status=='no_ar':
-                    require(story['status']!='derrubada',409,'Retorne a pauta derrubada antes de colocá-la no ar.')
+                    require(story['status'] not in ['derrubada','proximo_dia'],409,'Retorne a pauta à produção antes de colocá-la no ar.')
                     require(not row['approval'] or story['approved'],409,'Esta pauta precisa de aprovação.')
                     for item in stories:
                         if item['id']==payload['onair'] and item['id']!=story['id']:item['status']='exibida'
@@ -450,16 +474,24 @@ class Handler(BaseHTTPRequestHandler):
                 order=b.get('order',[])
                 require(isinstance(order,list) and len(order)==len(stories) and set(order)=={s['id'] for s in stories},400,'Ordem incompleta ou duplicada.')
                 mapping={s['id']:s for s in stories}; payload['stories']=[mapping[i] for i in order]
-            elif action=='onair':
-                require(leader,403,'Perfil sem permissão.')
+            elif action in ['onair','tp_onair','tp_finish']:
+                require(leader or (action in ['tp_onair','tp_finish'] and user['role']=='dtv'),403,'Perfil sem permissão.')
                 current=next((s for s in stories if s['id']==b.get('story_id')),None)
                 require(b.get('story_id') is None or current,400,'Pauta não encontrada.')
                 require(not current or not row['approval'] or current['approved'],409,'Esta pauta precisa de aprovação.')
-                require(not current or current['status']!='derrubada',409,'Retorne a pauta derrubada antes de colocá-la no ar.')
+                require(not current or current['status'] not in ['derrubada','proximo_dia'],409,'Retorne a pauta à produção antes de colocá-la no ar.')
+                if action=='tp_finish':
+                    require(current,400,'Informe a pauta concluída no TP.')
+                    if not payload['onair'] and current['status']=='exibida':return {'ok':True,'revision':row['revision']},None
+                    require(payload['onair']==current['id'],409,'A pauta no ar mudou. Recarregue o TP.')
+                    current=None
+                if action=='tp_onair':
+                    require(current,400,'Informe a pauta em tela no TP.')
+                    if payload['onair']==current['id'] and current['status']=='no_ar':return {'ok':True,'revision':row['revision']},None
                 for item in stories:
                     if item['id']==payload['onair']:item['status']='exibida'
                 if current:current['status']='no_ar'
-                payload['onair']=b.get('story_id')
+                payload['onair']=current['id'] if current else None
             elif action=='timing':
                 require(leader,403,'Perfil sem permissão.')
                 import re
@@ -484,7 +516,7 @@ class Handler(BaseHTTPRequestHandler):
             require(row,404,'Edição não encontrada.')
             rows=[['titulo','texto_secundario','texto_principal']]
             for s in json.loads(row['payload'])['stories']:
-                if s.get('status')=='derrubada': continue
+                if s.get('status') in ['derrubada','proximo_dia']: continue
                 if row['approval'] and not s['approved']: continue
                 if not any(s.get(k) for k in ['gc_title','gc_secondary','gc_main']): continue
                 cells=[s.get(k,'') for k in ['gc_title','gc_secondary','gc_main']]

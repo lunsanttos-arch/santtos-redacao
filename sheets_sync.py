@@ -22,7 +22,7 @@ class GoogleRedirect(HTTPRedirectHandler):
 def rows_for(payload, approval):
     rows=[['titulo','texto_secundario','texto_principal']]
     for story in payload['stories']:
-        if story.get('status')=='derrubada' or (approval and not story.get('approved')):continue
+        if story.get('status') in ['derrubada','proximo_dia'] or (approval and not story.get('approved')):continue
         cells=[story.get(k,'') for k in ['gc_title','gc_secondary','gc_main']]
         if any(cells):rows.append(["'"+v if v.lstrip().startswith(('=','+','-','@')) else v for v in cells])
     return rows

@@ -15,7 +15,7 @@ Nos demais computadores da mesma rede, abra `http://IP-DO-SERVIDOR:8790`. Consul
 
 ## Fluxo do editor de vídeo
 
-O perfil Editor entra somente no quadro dos editores. Ao abrir um cartão, consulta o roteiro e a pasta dos materiais sem alterá-los. Logo abaixo, seleciona o vídeo pronto na pasta dos materiais pelo botão **Abrir pasta e selecionar vídeo pronto** ou informa o caminho compartilhado, e confirma em **Enviar caminho do vídeo pronto**. O sistema salva o caminho, sem enviar ou copiar o arquivo. Para substituir um vídeo já cadastrado, selecione-o na lista Vídeo final. O editor não altera a pauta, aprovação, situação ou ordem do espelho.
+O perfil Editor entra somente no quadro dos editores. Ao abrir um cartão, consulta o roteiro e a pasta dos materiais sem alterá-los. Logo abaixo, seleciona o vídeo pronto na pasta dos materiais pelo botão **Abrir pasta e selecionar vídeo pronto** ou informa o caminho compartilhado, e confirma em **Enviar caminho do vídeo pronto**. O sistema salva o caminho, sem enviar ou copiar o arquivo. Na seção Adicionar vídeo, selecione o arquivo e confirme o envio do caminho. O campo é limpo após salvar para permitir adicionar outro vídeo; os caminhos enviados ficam listados abaixo. O editor não altera a pauta, aprovação, situação ou ordem do espelho.
 
 ## Preparar um programa
 
@@ -23,7 +23,7 @@ Os programas Jornal da Manhã, Ronda Popular, Raio X, Bom Dia Gurizada e Xeque-M
 
 Selecione o programa → **Nova edição** → escolha data e nome. Duas edições na mesma data podem ter nomes diferentes. Programas e edições ficam separados, inclusive se usados ao mesmo tempo.
 
-Em **Nova pauta**, preencha retranca, responsável, duração, TP e GC; no painel Vídeos da pauta, adicione cada vídeo com título, caminho e sinalização própria. A duração usa `mm:ss`; 90 minutos são `90:00`. O tempo é informado manualmente; esta versão não mede a duração do vídeo nem o tempo real no ar.
+Em **Nova pauta**, preencha retranca, responsável, duração, TP e GC; informe a pasta dos materiais e o roteiro. Depois de criada a pauta, o editor adiciona os vídeos prontos com título, caminho e sinalização própria. A duração usa `mm:ss`; 90 minutos são `90:00`. O tempo é informado manualmente; esta versão não mede a duração do vídeo nem o tempo real no ar.
 
 ILUSTRA, VT, BOLETIM e VV são sinalizações de cada vídeo. Uma pauta pode ter vários vídeos com sinalizações diferentes. Cada cartão do painel contém título, sinalização e caminho, além de Salvar vídeo, Copiar caminho e Remover vídeo. O espelho mostra os títulos e as sinalizações para o operador. Vinhetas, comerciais e chamadas também podem ser sinalizados por vídeo. Intervalos e outros itens sem vídeo podem ser criados como pautas com título e texto próprios. Não há comando de câmera ou corte.
 
@@ -52,7 +52,7 @@ Diretor e administrador arrastam pela alça à esquerda ou usam as setas. TP, GC
 
 A tela consulta o servidor a cada 1,5 segundo. O TP recebe avisos contínuos do servidor sobre alterações e mantém uma consulta a cada segundo como contingência. Não é edição colaborativa letra a letra. Se alguém salvar outra alteração na edição enquanto seu formulário estiver aberto, seu texto permanece na tela e o salvamento é bloqueado para evitar sobreposição. Copie seu rascunho, feche, recarregue, confira a versão atual e reaplique as alterações.
 
-**Histórico** registra a versão anterior a cada alteração da edição, autor e horário. As últimas 100 operações são exibidas. Diretor e administrador podem restaurar. Restauração é bloqueada enquanto há uma pauta marcada no ar. A marcação **No ar** é manual, não dispara vMix, vídeo ou GC e não controla a rolagem do TP.
+**Histórico** registra a versão anterior a cada alteração da edição, autor e horário. As últimas 100 operações são exibidas. Diretor e administrador podem restaurar. Restauração é bloqueada enquanto há uma pauta marcada no ar. O TP marca automaticamente a pauta no marcador de leitura como **No ar**. Ao avançar, a anterior passa a **Exibida**. Ao chegar ao final da última pauta (ou clicar em próxima quando ela é a última), ela também passa a Exibida. A tela projetada acompanha o operador sem repetir os envios. Essa marcação não dispara vMix, vídeo ou GC. Os controles manuais do espelho continuam disponíveis para produção e direção.
 
 ## Operar o TP
 
@@ -113,7 +113,7 @@ O pacote inclui o código e testes do servidor (`python tests/test_server.py`). 
 
 Os caminhos antigos são convertidos em registros de vídeo quando a pauta é carregada. O nome do arquivo vira o título inicial e a antiga sinalização da pauta é usada nos vídeos já cadastrados. Confira e ajuste os títulos e sinalizações individuais. O TP agora mostra somente a retranca da pauta, sem o rótulo de um vídeo.
 
-Para cadastrar DTV: entre como administrador → Equipe → Novo usuário → perfil **DTV · vídeos prontos e texto do TP**. O DTV escolhe programa e edição e vê somente os vídeos prontos e o texto do TP, com botão para abrir o TP e mostrar cada vídeo no Windows. Roteiro, pasta dos materiais, GCs, observações e histórico não são disponibilizados a esse perfil. O sistema continua sem reprodução ou transferência de arquivos: o computador do DTV precisa ter acesso às pastas compartilhadas para abrir os vídeos no Explorador ou no vMix.
+Para cadastrar DTV: entre como administrador → Equipe → Novo usuário → perfil **DTV · vídeos prontos e texto do TP**. O DTV pode operar o TP, que atualiza automaticamente No ar e Exibida sem permitir editar o conteúdo da pauta. O DTV escolhe programa e edição e vê somente os vídeos prontos e o texto do TP, com botão para abrir o TP e mostrar cada vídeo no Windows. Roteiro, pasta dos materiais, GCs, observações e histórico não são disponibilizados a esse perfil. O sistema continua sem reprodução ou transferência de arquivos: o computador do DTV precisa ter acesso às pastas compartilhadas para abrir os vídeos no Explorador ou no vMix.
 
 ## Novidades 0.1.2 — arquivos do Windows e Salvar vídeo
 
@@ -155,6 +155,7 @@ Ensaio: deixe o TP aberto no topo, mova a terceira pauta para a primeira posiç�
 
 O seletor **Situação** fica em cada linha do espelho. Produtor, diretor e administrador podem usar todos os estados. O repórter responsável pode alternar entre Em produção, Falta vídeo e Pronta enquanto a pauta estiver nessa fase. DTV continua com acesso de consulta.
 
+- **Próximo dia** duplica a pauta para o dia seguinte à data da edição, no mesmo programa e com o mesmo nome de edição. Se a edição não existir, ela é criada com o modelo padrão do programa, quando houver. A original permanece identificada como Próximo dia e sai do TP, dos GCs e do tempo previsto de hoje. A cópia tem outro ID, preserva conteúdo, responsável e caminhos, começa Em produção e sem aprovação. Marcar a mesma pauta novamente não cria cópias adicionais. As cópias são independentes; retornar a original à produção não remove a cópia.
 - **No ar** mantém apenas uma pauta marcada. A anterior passa a Exibida. Encerrar no ar também marca a pauta como Exibida.
 - **Derrubada** mantém a pauta cadastrada, mas retira sua duração do total previsto e a exclui do TP e dos GCs. Se ela estiver em leitura, o trecho atual permanece protegido até o operador aplicar a alteração ou avançar. Para voltar ao ar, retorne primeiro a pauta a outro estado.
 - Os estados são operacionais e manuais. Pronta não confirma acesso ao arquivo do vídeo nem substitui a aprovação opcional.
@@ -172,3 +173,5 @@ Para criar pautas fixas:
 As pautas criadas a partir de modelos recebem IDs novos, sem marcação no ar, sem aprovação e com situação Em produção. Seus textos, GCs, durações e responsáveis são copiados. Editar uma edição não altera as outras nem o modelo. Salvar um modelo com o mesmo nome o substitui para as próximas edições.
 
 A atualização cria as tabelas novas automaticamente e preserva as pautas existentes. Na primeira leitura, pautas antigas recebem Em produção; a pauta marcada no ar mantém No ar.
+
+Verificação adicional do TP: `node tests/test_tp_status.cjs` cobre marcação automática, conclusão da última pauta, repetição após conflito de revisão e ausência de envios pela tela projetada.
