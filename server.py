@@ -262,6 +262,7 @@ class Handler(BaseHTTPRequestHandler):
             c.execute('UPDATE desktop_jobs SET result=? WHERE token=?',(json.dumps(result),token))
             return {'ok':True},None
         user=self.current_user(c)
+        require(user['role']!='dtv' or path in ['/api/state','/api/edition','/api/logout','/api/desktop/start','/api/desktop/result'],403,'DTV acessa somente os vídeos prontos e o TP.')
         require(not mutate or user['role']!='editor' or path in ['/api/logout','/api/desktop/start','/api/edition'],403,'O editor consulta o material e envia somente os vídeos finais.')
         require(not mutate or user['role']!='dtv' or path=='/api/logout' or (path=='/api/desktop/start' and b.get('mode') in ['reveal','screens','project']),403,'O perfil DTV tem acesso de consulta.')
         if path=='/api/logout' and mutate:
@@ -271,6 +272,12 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/desktop/start' and mutate:
             mode=b.get('mode');require(mode in ['pick','pick_folder','reveal','screens','project'],400,'Operação inválida.')
             payload={'mode':mode}
+            if mode=='pick' and b.get('edition_id') and b.get('story_id'):
+                row=c.execute('SELECT payload FROM editions WHERE id=?',(b['edition_id'],)).fetchone()
+                require(row,404,'Edição não encontrada.')
+                story=next((s for s in payload_normalize(json.loads(row['payload']))['stories'] if s['id']==b['story_id']),None)
+                require(story,404,'Pauta não encontrada.')
+                payload['initial_dir']=story.get('material_folder','')
             if mode=='project':
                 import re
                 token=clean(b.get('channel',''),32);require(re.fullmatch('[a-f0-9]{32}',token),400,'Tela de TP inválida.')
@@ -293,6 +300,8 @@ class Handler(BaseHTTPRequestHandler):
             require(job,404,'Solicitação expirada ou inexistente.')
             return json.loads(job['result']) if job['result'] else {'status':'waiting'},None
         if path=='/api/state' and not mutate:
+            if user['role']=='dtv':
+                return {'user':{k:user[k] for k in ['id','name','role']},'programs':[dict(r) for r in c.execute('SELECT id,name FROM programs ORDER BY name')],'editions':[dict(r) for r in c.execute('SELECT id,program_id,day,label,revision FROM editions ORDER BY day DESC,label')],'users':[],'templates':[],'types':[],'statuses':{}},None
             return {'user':{k:user[k] for k in ['id','name','role']},'programs':[dict(r) for r in c.execute('SELECT * FROM programs ORDER BY name')], 'editions':[dict(r) for r in c.execute('SELECT id,program_id,day,label,revision FROM editions ORDER BY day DESC,label')], 'users':[dict(r) for r in c.execute('SELECT id,name,role,login FROM users ORDER BY name')], 'types':TYPES,'statuses':STATUSES,'templates':[dict(r) for r in c.execute('SELECT id,program_id,name,is_default FROM templates ORDER BY name')]},None
         if path=='/api/users' and mutate:
             require(user['role']=='admin',403,'Somente o administrador cria usuários.')
@@ -381,6 +390,9 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/api/history' and not mutate:
                 return [dict(r) for r in c.execute('SELECT id,revision,user_name,action,stamp FROM history WHERE edition_id=? ORDER BY id DESC LIMIT 100',(ident,))],None
             if not mutate:
+                if user['role']=='dtv':
+                    stories=[{k:s[k] for k in ['id','title','tp','media','status','approved']} for s in payload['stories']]
+                    return {**{k:row[k] for k in ['id','program_id','day','label','revision','approval']},'payload':{'stories':stories}},None
                 return {**dict(row),'payload':payload},None
             require(path=='/api/edition',405,'Método inválido.')
             require(b.get('revision')==row['revision'],409,'Outra pessoa alterou esta edição. Seu texto foi mantido na tela. Recarregue a edição antes de tentar salvar novamente.')

@@ -126,7 +126,7 @@ def run(uri):
             folder.mkdir(parents=True,exist_ok=True);trusted.append(origin);config.write_text(json.dumps(trusted))
         job=request(origin,'claim',{'ticket':ticket});claimed=True
         if job['mode']=='pick':
-            path=filedialog.askopenfilename(parent=root,title='Selecionar vídeo para a pauta',filetypes=[('Vídeos','*.mp4 *.mov *.mxf *.mkv *.avi *.wmv *.mts *.m2ts *.ts'),('Todos os arquivos','*.*')])
+            path=filedialog.askopenfilename(parent=root,initialdir=job.get('initial_dir') or None,title='Selecionar vídeo para a pauta',filetypes=[('Vídeos','*.mp4 *.mov *.mxf *.mkv *.avi *.wmv *.mts *.m2ts *.ts'),('Todos os arquivos','*.*')])
             result={'status':'ok','path':os.path.normpath(path)} if path else {'status':'cancelled'}
         elif job['mode']=='pick_folder':
             result=select_material_folder(root)

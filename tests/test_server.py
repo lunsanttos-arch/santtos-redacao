@@ -358,6 +358,27 @@ class Contracts(unittest.TestCase):
             self.assertEqual(after[key],before['payload']['stories'][0][key])
         self.assertEqual(after['media'],[video])
 
+    def test_38_dtv_only_receives_final_video_and_tp(self):
+        self.add(script='Roteiro restrito',material_folder=r'C:\Material restrito',notes='Notas restritas',gc_main='GC restrito',tp='Texto permitido',media=[{'title':'Final','path':r'C:\final.mp4','type':'VT'}])
+        data=call(self.dtv,'edition?id='+self.edition)[1]
+        story=data['payload']['stories'][0]
+        self.assertEqual(story['tp'],'Texto permitido')
+        self.assertEqual(story['media'][0]['title'],'Final')
+        self.assertEqual(set(story),{'id','title','tp','media','status','approved'})
+        state=call(self.dtv,'state')[1]
+        self.assertEqual(state['users'],[])
+        self.assertEqual(state['templates'],[])
+        for route in ['history?id='+self.edition,'gcs?id='+self.edition,'sheets?program_id='+self.program]:
+            self.assertEqual(call(self.dtv,route)[0],403)
+
+    def test_39_editor_picker_starts_in_material_folder(self):
+        folder=r'\\SERVIDOR\Materiais\Pauta'
+        sid=self.add(material_folder=folder)
+        code,job=call(self.editor,'desktop/start',{'mode':'pick','edition_id':self.edition,'story_id':sid})
+        self.assertEqual(code,200)
+        payload=call(client(),'desktop/claim',{'ticket':job['ticket']})[1]
+        self.assertEqual(payload['initial_dir'],folder)
+
 if __name__=='__main__':
     try: unittest.main(verbosity=2)
     finally: httpd.shutdown();TMP.cleanup()

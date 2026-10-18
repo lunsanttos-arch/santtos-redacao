@@ -15,7 +15,7 @@ Nos demais computadores da mesma rede, abra `http://IP-DO-SERVIDOR:8790`. Consul
 
 ## Fluxo do editor de vídeo
 
-O perfil Editor entra somente no quadro dos editores. Ao abrir um cartão, consulta o roteiro e a pasta dos materiais sem alterá-los. Logo abaixo, seleciona o vídeo pronto pelo botão **Selecionar vídeo no Windows** ou informa o caminho compartilhado, e confirma em **Enviar caminho do vídeo pronto**. O sistema salva o caminho, sem enviar ou copiar o arquivo. Para substituir um vídeo já cadastrado, selecione-o na lista Vídeo final. O editor não altera a pauta, aprovação, situação ou ordem do espelho.
+O perfil Editor entra somente no quadro dos editores. Ao abrir um cartão, consulta o roteiro e a pasta dos materiais sem alterá-los. Logo abaixo, seleciona o vídeo pronto na pasta dos materiais pelo botão **Abrir pasta e selecionar vídeo pronto** ou informa o caminho compartilhado, e confirma em **Enviar caminho do vídeo pronto**. O sistema salva o caminho, sem enviar ou copiar o arquivo. Para substituir um vídeo já cadastrado, selecione-o na lista Vídeo final. O editor não altera a pauta, aprovação, situação ou ordem do espelho.
 
 ## Preparar um programa
 
@@ -39,7 +39,7 @@ Os vídeos ficam nas pastas existentes. Prefira caminhos compartilhados, como `\
 | Produtor | Cria, edita e remove todas | Não | Sim | Sim | Não |
 | Editor | Consulta roteiro e pasta; cadastra vídeos finais | Não | Não | Não | Não |
 | Diretor | Cria, edita e remove todas | Sim | Sim | Sim | Não |
-| DTV | Consulta todas as pautas e vídeos | Não | Não | Não | Não |
+| DTV | Consulta somente vídeos prontos e texto do TP | Não | Não | Não | Não |
 | Administrador | Tudo | Sim | Sim | Sim | Sim |
 
 Todos os usuários autenticados podem ler os programas e abrir o TP. O produtor é o operador previsto, mas o acesso ao TP não é restrito ao perfil produtor. As permissões são globais; restrição de equipe por programa ainda não está implementada. O campo responsável é informativo: alterar o nome não transfere a propriedade da pauta.
@@ -113,7 +113,7 @@ O pacote inclui o código e testes do servidor (`python tests/test_server.py`). 
 
 Os caminhos antigos são convertidos em registros de vídeo quando a pauta é carregada. O nome do arquivo vira o título inicial e a antiga sinalização da pauta é usada nos vídeos já cadastrados. Confira e ajuste os títulos e sinalizações individuais. O TP agora mostra somente a retranca da pauta, sem o rótulo de um vídeo.
 
-Para cadastrar DTV: entre como administrador → Equipe → Novo usuário → perfil **DTV · consulta às pautas e vídeos**. O DTV pode consultar todas as edições, textos, GCs e vídeos, e copiar os caminhos. O sistema continua sem reprodução ou transferência de arquivos: o computador do DTV precisa ter acesso às pastas compartilhadas para abrir os vídeos no Explorador ou no vMix.
+Para cadastrar DTV: entre como administrador → Equipe → Novo usuário → perfil **DTV · vídeos prontos e texto do TP**. O DTV escolhe programa e edição e vê somente os vídeos prontos e o texto do TP, com botão para abrir o TP e mostrar cada vídeo no Windows. Roteiro, pasta dos materiais, GCs, observações e histórico não são disponibilizados a esse perfil. O sistema continua sem reprodução ou transferência de arquivos: o computador do DTV precisa ter acesso às pastas compartilhadas para abrir os vídeos no Explorador ou no vMix.
 
 ## Novidades 0.1.2 — arquivos do Windows e Salvar vídeo
 
