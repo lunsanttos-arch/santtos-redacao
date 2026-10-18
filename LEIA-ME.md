@@ -13,6 +13,10 @@ Primeira versão funcional para ensaio de redação e TP. Não foi validada no W
 
 Nos demais computadores da mesma rede, abra `http://IP-DO-SERVIDOR:8790`. Consulte o IPv4 do servidor com `ipconfig`. Se necessário, permita Python no Firewall do Windows apenas na rede privada da emissora. Use o endereço de rede, e não localhost, nos outros computadores. Este piloto usa HTTP na rede interna; não exponha a porta à internet. A configuração inicial do administrador só é permitida no próprio servidor.
 
+## Fluxo do editor de vídeo
+
+O perfil Editor entra somente no quadro dos editores. Ao abrir um cartão, consulta o roteiro e a pasta dos materiais sem alterá-los. Logo abaixo, seleciona o vídeo pronto pelo botão **Selecionar vídeo no Windows** ou informa o caminho compartilhado, e confirma em **Enviar caminho do vídeo pronto**. O sistema salva o caminho, sem enviar ou copiar o arquivo. Para substituir um vídeo já cadastrado, selecione-o na lista Vídeo final. O editor não altera a pauta, aprovação, situação ou ordem do espelho.
+
 ## Preparar um programa
 
 Os programas Jornal da Manhã, Ronda Popular, Raio X, Bom Dia Gurizada e Xeque-Mate são criados na primeira configuração, sem pautas de exemplo. É possível adicionar programas.
@@ -33,22 +37,22 @@ Os vídeos ficam nas pastas existentes. Prefira caminhos compartilhados, como `\
 |---|---|---|---|---|---|
 | Repórter | Cria e edita as próprias | Não | Não | Não | Não |
 | Produtor | Cria, edita e remove todas | Não | Sim | Sim | Não |
-| Editor | Cria, edita e remove todas | Sim | Sim | Sim | Não |
+| Editor | Consulta roteiro e pasta; cadastra vídeos finais | Não | Não | Não | Não |
 | Diretor | Cria, edita e remove todas | Sim | Sim | Sim | Não |
 | DTV | Consulta todas as pautas e vídeos | Não | Não | Não | Não |
 | Administrador | Tudo | Sim | Sim | Sim | Sim |
 
 Todos os usuários autenticados podem ler os programas e abrir o TP. O produtor é o operador previsto, mas o acesso ao TP não é restrito ao perfil produtor. As permissões são globais; restrição de equipe por programa ainda não está implementada. O campo responsável é informativo: alterar o nome não transfere a propriedade da pauta.
 
-A aprovação vem **desligada**, respeitando o fluxo atual. Em **Configurar programa**, pode-se ativá-la. Nesse caso, apenas pautas aprovadas entram no TP e na exportação de GCs ou podem ser marcadas no ar. Uma alteração feita por repórter retira a aprovação. Editor, diretor, produtor e administrador podem aprovar. Use **Solicitar pauta** para criar uma pauta atribuída à conta do responsável, com prazo e orientações. Produtor, editor, diretor e administrador podem solicitar. O responsável pode editar essa pauta; os demais repórteres apenas consultam. **Minhas pautas** filtra a edição pelas pautas atribuídas à sua conta.
+A aprovação vem **desligada**, respeitando o fluxo atual. Em **Configurar programa**, pode-se ativá-la. Nesse caso, apenas pautas aprovadas entram no TP e na exportação de GCs ou podem ser marcadas no ar. Uma alteração feita por repórter retira a aprovação. Diretor, produtor e administrador podem aprovar. Use **Solicitar pauta** para criar uma pauta atribuída à conta do responsável, com prazo e orientações. Produtor, diretor e administrador podem solicitar. O responsável pode editar essa pauta; os demais repórteres apenas consultam. **Minhas pautas** filtra a edição pelas pautas atribuídas à sua conta.
 
 ## Reordenar e trabalhar em equipe
 
-Editor e diretor arrastam pela alça à esquerda ou usam as setas. TP, GC e caminhos continuam vinculados à pauta. Os horários previstos são recalculados a partir do início da edição e das durações informadas.
+Diretor e administrador arrastam pela alça à esquerda ou usam as setas. TP, GC e caminhos continuam vinculados à pauta. Os horários previstos são recalculados a partir do início da edição e das durações informadas.
 
 A tela consulta o servidor a cada 1,5 segundo. O TP recebe avisos contínuos do servidor sobre alterações e mantém uma consulta a cada segundo como contingência. Não é edição colaborativa letra a letra. Se alguém salvar outra alteração na edição enquanto seu formulário estiver aberto, seu texto permanece na tela e o salvamento é bloqueado para evitar sobreposição. Copie seu rascunho, feche, recarregue, confira a versão atual e reaplique as alterações.
 
-**Histórico** registra a versão anterior a cada alteração da edição, autor e horário. As últimas 100 operações são exibidas. Editor, diretor e administrador podem restaurar. Restauração é bloqueada enquanto há uma pauta marcada no ar. A marcação **No ar** é manual, não dispara vMix, vídeo ou GC e não controla a rolagem do TP.
+**Histórico** registra a versão anterior a cada alteração da edição, autor e horário. As últimas 100 operações são exibidas. Diretor e administrador podem restaurar. Restauração é bloqueada enquanto há uma pauta marcada no ar. A marcação **No ar** é manual, não dispara vMix, vídeo ou GC e não controla a rolagem do TP.
 
 ## Operar o TP
 
@@ -149,7 +153,7 @@ Ensaio: deixe o TP aberto no topo, mova a terceira pauta para a primeira posiç�
 
 ## Situação, solicitações e pautas fixas — 0.2.0
 
-O seletor **Situação** fica em cada linha do espelho. Produtor, editor, diretor e administrador podem usar todos os estados. O repórter responsável pode alternar entre Em produção, Falta vídeo e Pronta enquanto a pauta estiver nessa fase. DTV continua com acesso de consulta.
+O seletor **Situação** fica em cada linha do espelho. Produtor, diretor e administrador podem usar todos os estados. O repórter responsável pode alternar entre Em produção, Falta vídeo e Pronta enquanto a pauta estiver nessa fase. DTV continua com acesso de consulta.
 
 - **No ar** mantém apenas uma pauta marcada. A anterior passa a Exibida. Encerrar no ar também marca a pauta como Exibida.
 - **Derrubada** mantém a pauta cadastrada, mas retira sua duração do total previsto e a exclui do TP e dos GCs. Se ela estiver em leitura, o trecho atual permanece protegido até o operador aplicar a alteração ou avançar. Para voltar ao ar, retorne primeiro a pauta a outro estado.

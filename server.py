@@ -262,6 +262,7 @@ class Handler(BaseHTTPRequestHandler):
             c.execute('UPDATE desktop_jobs SET result=? WHERE token=?',(json.dumps(result),token))
             return {'ok':True},None
         user=self.current_user(c)
+        require(not mutate or user['role']!='editor' or path in ['/api/logout','/api/desktop/start','/api/edition'],403,'O editor consulta o material e envia somente os vídeos finais.')
         require(not mutate or user['role']!='dtv' or path=='/api/logout' or (path=='/api/desktop/start' and b.get('mode') in ['reveal','screens','project']),403,'O perfil DTV tem acesso de consulta.')
         if path=='/api/logout' and mutate:
             jar=cookies.SimpleCookie(self.headers.get('Cookie',''))
@@ -384,6 +385,7 @@ class Handler(BaseHTTPRequestHandler):
             require(path=='/api/edition',405,'Método inválido.')
             require(b.get('revision')==row['revision'],409,'Outra pessoa alterou esta edição. Seu texto foi mantido na tela. Recarregue a edição antes de tentar salvar novamente.')
             action=b.get('action'); stories=payload['stories']; leader=user['role'] in LEAD
+            require(user['role']!='editor' or action in ['video_save','video_remove'],403,'O editor não pode alterar a pauta; envie somente o vídeo final.')
             if action in ['add','request']:
                 story={'id':uid(),'owner':user['id'],'title':'Nova pauta','tp':'','gc_title':'','gc_secondary':'','gc_main':'','notes':'','reporter':user['name'],'media':[],'duration':0,'approved':False}
                 story=story_clean(b.get('story',{}),story,user)

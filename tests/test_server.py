@@ -57,8 +57,8 @@ class Contracts(unittest.TestCase):
         self.assertEqual(self.write('remove',self.reporter1,story_id=sid)[0],403)
     def test_04_order_roles(self):
         one,two=self.add(),self.add()
-        for c in [self.reporter1,self.produtor]:self.assertEqual(self.write('reorder',c,order=[two,one])[0],403)
-        for c in [self.editor,self.diretor]:self.assertEqual(self.write('reorder',c,order=[two,one])[0],200)
+        for c in [self.reporter1,self.produtor,self.editor]:self.assertEqual(self.write('reorder',c,order=[two,one])[0],403)
+        for c in [self.diretor]:self.assertEqual(self.write('reorder',c,order=[two,one])[0],200)
         self.assertEqual([s['id'] for s in self.read()['payload']['stories']],[two,one])
     def test_05_order_validation(self):
         one,two=self.add(),self.add()
@@ -323,7 +323,7 @@ class Contracts(unittest.TestCase):
         self.assertEqual(story['script'],script)
         self.assertEqual(story['tp'],'Cabeça para o apresentador')
         self.assertEqual(self.write('edit',self.reporter2,story_id=sid,story={'script':'Sem permissão'})[0],403)
-        self.assertEqual(self.write('edit',self.editor,story_id=sid,story={'script':script+'\nENCERRAMENTO'})[0],200)
+        self.assertEqual(self.write('edit',self.produtor,story_id=sid,story={'script':script+'\nENCERRAMENTO'})[0],200)
         self.assertEqual(self.read()['payload']['stories'][0]['script'],script+'\nENCERRAMENTO')
         self.assertEqual(self.write('edit',self.reporter1,story_id=sid,story={'notes':'Observações'})[0],200)
         self.assertEqual(self.read()['payload']['stories'][0]['script'],script+'\nENCERRAMENTO')
@@ -342,6 +342,21 @@ class Contracts(unittest.TestCase):
         result=call(self.reporter1,'desktop/result?ticket='+token)[1]
         self.assertEqual(result['path'],folder)
         self.assertEqual(call(client(),'desktop/finish',{'ticket':token,'status':'ok','path':folder})[0],409)
+
+    def test_37_editor_can_only_deliver_final_video(self):
+        sid=self.add(self.reporter1,script='Roteiro original',material_folder=r'C:\Materiais')
+        before=self.read()
+        for action in ['add','request','edit','remove','status','reorder','onair','timing','restore']:
+            self.assertEqual(self.write(action,self.editor,story_id=sid,story={'title':'Alterada','script':'Alterado'},status='pronta')[0],403)
+        for path,body in [('programs',{'name':'Outro'}),('editions',{'program_id':self.program,'day':'2026-09-21','label':'Editor'}),('templates',{'edition_id':self.edition,'name':'Editor'}),('sheets',{'program_id':self.program})]:
+            self.assertEqual(call(self.editor,path,body)[0],403)
+        self.assertEqual(self.read()['revision'],before['revision'])
+        video={'title':'Final','path':r'C:\Videos\final.mp4','type':'VT'}
+        self.assertEqual(self.write('video_save',self.editor,story_id=sid,media_index=None,video=video)[0],200)
+        after=self.read()['payload']['stories'][0]
+        for key in ['title','script','material_folder','tp','owner','approved','status']:
+            self.assertEqual(after[key],before['payload']['stories'][0][key])
+        self.assertEqual(after['media'],[video])
 
 if __name__=='__main__':
     try: unittest.main(verbosity=2)
