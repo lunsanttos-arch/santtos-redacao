@@ -24,7 +24,8 @@ $('rundown').onclick=async e=>{const tr=e.target.closest('tr');if(!tr)return;try
 $('rundown').ondragstart=e=>{if(!reorderAllowed())return e.preventDefault();dragged=e.target.closest('tr')?.dataset.id;e.dataTransfer.setData('text/plain',dragged);};
 $('rundown').ondragover=e=>{if(reorderAllowed())e.preventDefault();};
 $('rundown').ondrop=async e=>{e.preventDefault();const target=e.target.closest('tr')?.dataset.id;if(!target||!dragged||target===dragged)return;const order=edition.payload.stories.map(s=>s.id);order.splice(order.indexOf(dragged),1);order.splice(order.indexOf(target),0,dragged);try{await change('reorder',{order});}catch(err){toast(err.message);}dragged=null;};
-function openStory(id){const s=edition.payload.stories.find(s=>s.id===id)||{title:'',reporter:state.user.name,duration:0,media:[],approved:false};editRevision=edition.revision;$('storyId').value=id||'';for(const k of ['title','reporter','tp','gc_title','gc_secondary','gc_main','notes','material_folder','script'])$(k).value=s[k]||'';$('duration').value=duration(s.duration);$('fixed').checked=!!s.fixed;$('requestInfo').textContent=s.requested_by?`Solicitada por ${s.requested_by}${s.deadline?' · Prazo: '+s.deadline:''}`:'';$('approved').checked=s.approved;$('approved').disabled=!lead();$('storyError').textContent='';$('storyRevision').textContent=`Revisão ${editRevision} · salvar confirma as alterações`;$('storyHeading').textContent=id?'Editar pauta':'Nova pauta';const can=state.user.role!=='dtv'&&(lead()||!id||s.owner===state.user.id);$('storyHeading').textContent=can?(id?'Editar pauta':'Nova pauta'):'Consultar pauta';$('videoPanel').replaceChildren();s.media.forEach((video,index)=>addVideoRow(video,can&&videoEditor(),index));$('addVideo').hidden=!can||!videoEditor();$('manualVideo').hidden=!can||!videoEditor();$('saveStory').disabled=!can;$('deleteStory').hidden=!id||!lead();$('storyForm').querySelectorAll('input:not([type=hidden]),textarea,select').forEach(el=>el.disabled=!can);$('videoPanel').querySelectorAll('input,select').forEach(el=>el.disabled=!can||!videoEditor());$('approved').disabled=!lead();$('fixed').disabled=!lead();gcPreview();$('storyDialog').showModal();}
+let storyOpenToken=0;
+function openStory(id){storyOpenToken++;const s=edition.payload.stories.find(s=>s.id===id)||{title:'',reporter:state.user.name,duration:0,media:[],approved:false};editRevision=edition.revision;$('storyId').value=id||'';for(const k of ['title','reporter','tp','gc_title','gc_secondary','gc_main','notes','material_folder','script'])$(k).value=s[k]||'';$('duration').value=duration(s.duration);$('fixed').checked=!!s.fixed;$('requestInfo').textContent=s.requested_by?`Solicitada por ${s.requested_by}${s.deadline?' · Prazo: '+s.deadline:''}`:'';$('approved').checked=s.approved;$('approved').disabled=!lead();$('storyError').textContent='';$('storyRevision').textContent=`Revisão ${editRevision} · salvar confirma as alterações`;$('storyHeading').textContent=id?'Editar pauta':'Nova pauta';const can=state.user.role!=='dtv'&&(lead()||!id||s.owner===state.user.id);$('storyHeading').textContent=can?(id?'Editar pauta':'Nova pauta'):'Consultar pauta';$('videoPanel').replaceChildren();s.media.forEach((video,index)=>addVideoRow(video,can&&videoEditor(),index));$('addVideo').hidden=!can||!videoEditor();$('manualVideo').hidden=!can||!videoEditor();$('saveStory').disabled=!can;$('pickMaterialFolder').hidden=!can;$('pickMaterialFolder').disabled=!can;$('deleteStory').hidden=!id||!lead();$('storyForm').querySelectorAll('input:not([type=hidden]),textarea,select').forEach(el=>el.disabled=!can);$('videoPanel').querySelectorAll('input,select').forEach(el=>el.disabled=!can||!videoEditor());$('approved').disabled=!lead();$('fixed').disabled=!lead();gcPreview();$('storyDialog').showModal();}
 function gcPreview(){$('gcPreviewSecondary').textContent=$('gc_secondary').value||'Texto secundário';$('gcPreviewMain').textContent=$('gc_main').value||'Texto principal';}
 $('gc_secondary').oninput=gcPreview;$('gc_main').oninput=gcPreview;
 $('addStory').onclick=()=>openStory();
@@ -146,3 +147,15 @@ $('boardColumns').onclick=async event=>{
  }catch(error){toast(error.message);}
 };
 $('storyDialog').addEventListener('close',()=>{if(boardVisible)refreshBoard();});
+
+$('pickMaterialFolder').onclick=async()=>{
+ const token=storyOpenToken,button=$('pickMaterialFolder');button.disabled=true;
+ try{
+  const result=await desktop('pick_folder');
+  if(result.status==='ok'&&$('storyDialog').open&&storyOpenToken===token){
+   $('material_folder').value=result.path;
+   toast('Pasta selecionada. Clique em Salvar pauta para gravar.');
+  }
+ }catch(error){toast(error.message);}
+ finally{if(storyOpenToken===token)button.disabled=false;}
+};

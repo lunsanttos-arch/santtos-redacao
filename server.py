@@ -242,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
             require(job['claimed'] and job['result'] is None,409,'Solicitação não aberta ou já concluída.')
             result={'status':b.get('status','error')}
             require(result['status'] in ['ok','cancelled','error'],400,'Resultado inválido.')
-            if result['status']=='ok' and json.loads(job['payload'])['mode']=='pick':
+            if result['status']=='ok' and json.loads(job['payload'])['mode'] in ['pick','pick_folder']:
                 result['path']=clean(b.get('path',''),2000)
                 import ntpath
                 result['title']=ntpath.basename(result['path'])
@@ -268,7 +268,7 @@ class Handler(BaseHTTPRequestHandler):
             c.execute('DELETE FROM sessions WHERE token=?',(jar['santtos_session'].value,))
             return {'ok':True},{'Set-Cookie':'santtos_session=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict'}
         if path=='/api/desktop/start' and mutate:
-            mode=b.get('mode');require(mode in ['pick','reveal','screens','project'],400,'Operação inválida.')
+            mode=b.get('mode');require(mode in ['pick','pick_folder','reveal','screens','project'],400,'Operação inválida.')
             payload={'mode':mode}
             if mode=='project':
                 import re

@@ -104,6 +104,11 @@ def project(channel,monitor):
     handle=found[0];user.ShowWindow(handle,9)
     if not user.SetWindowPos(handle,None,destination['left'],destination['top'],destination['width'],destination['height'],0x0004|0x0010):raise ValueError('O Windows não permitiu mover a janela do TP.')
 
+def select_material_folder(parent):
+    from tkinter import filedialog
+    path=filedialog.askdirectory(parent=parent,title='Selecionar pasta do material da pauta',mustexist=True)
+    return {'status':'ok','path':os.path.normpath(path)} if path else {'status':'cancelled'}
+
 def run(uri):
     import tkinter as tk
     from tkinter import filedialog,messagebox
@@ -117,12 +122,14 @@ def run(uri):
         try: trusted=json.loads(config.read_text())
         except (OSError,ValueError): trusted=[]
         if origin not in trusted:
-            if not messagebox.askyesno('Santtos Redação',f'Permitir que o sistema em {origin} abra o seletor de vídeos, o Explorador e posicione a janela do TP nos monitores deste computador?',parent=root): return
+            if not messagebox.askyesno('Santtos Redação',f'Permitir que o sistema em {origin} abra o seletor de vídeos e pastas, o Explorador e posicione a janela do TP nos monitores deste computador?',parent=root): return
             folder.mkdir(parents=True,exist_ok=True);trusted.append(origin);config.write_text(json.dumps(trusted))
         job=request(origin,'claim',{'ticket':ticket});claimed=True
         if job['mode']=='pick':
             path=filedialog.askopenfilename(parent=root,title='Selecionar vídeo para a pauta',filetypes=[('Vídeos','*.mp4 *.mov *.mxf *.mkv *.avi *.wmv *.mts *.m2ts *.ts'),('Todos os arquivos','*.*')])
             result={'status':'ok','path':os.path.normpath(path)} if path else {'status':'cancelled'}
+        elif job['mode']=='pick_folder':
+            result=select_material_folder(root)
         elif job['mode']=='screens':
             result={'status':'ok','screens':monitors()}
         elif job['mode']=='project':

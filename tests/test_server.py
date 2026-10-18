@@ -330,6 +330,19 @@ class Contracts(unittest.TestCase):
         self.assertEqual(self.write('edit',self.reporter1,story_id=sid,story={'script':''})[0],200)
         self.assertEqual(self.read()['payload']['stories'][0]['script'],'')
 
+    def test_36_folder_picker_ticket_and_permissions(self):
+        folder=r'\\SERVIDOR\Materiais\Pauta com acentos'
+        code,job=call(self.reporter1,'desktop/start',{'mode':'pick_folder'})
+        self.assertEqual(code,200)
+        token=job['ticket']
+        self.assertEqual(call(self.dtv,'desktop/start',{'mode':'pick_folder'})[0],403)
+        self.assertEqual(call(self.admin,'desktop/result?ticket='+token)[0],404)
+        self.assertEqual(call(client(),'desktop/claim',{'ticket':token})[1]['mode'],'pick_folder')
+        self.assertEqual(call(client(),'desktop/finish',{'ticket':token,'status':'ok','path':folder})[0],200)
+        result=call(self.reporter1,'desktop/result?ticket='+token)[1]
+        self.assertEqual(result['path'],folder)
+        self.assertEqual(call(client(),'desktop/finish',{'ticket':token,'status':'ok','path':folder})[0],409)
+
 if __name__=='__main__':
     try: unittest.main(verbosity=2)
     finally: httpd.shutdown();TMP.cleanup()
