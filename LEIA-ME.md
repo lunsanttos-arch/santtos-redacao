@@ -23,7 +23,7 @@ Os programas Jornal da Manhã, Ronda Popular, Raio X, Bom Dia Gurizada e Xeque-M
 
 Selecione o programa → **Nova edição** → escolha data e nome. Duas edições na mesma data podem ter nomes diferentes. Programas e edições ficam separados, inclusive se usados ao mesmo tempo.
 
-Em **Nova pauta**, preencha retranca, responsável, duração, TP e GC; informe a pasta dos materiais e o roteiro. Depois de criada a pauta, o editor adiciona os vídeos prontos com título, caminho e sinalização própria. A duração usa `mm:ss`; 90 minutos são `90:00`. O tempo é informado manualmente; esta versão não mede a duração do vídeo nem o tempo real no ar.
+Em **Nova pauta**, preencha retranca, responsável, duração, TP e GC; informe a pasta dos materiais e o roteiro. Depois de criada a pauta, o editor adiciona os vídeos prontos com título, caminho e sinalização própria. A duração usa `mm:ss`; 90 minutos são `90:00`. O tempo é informado manualmente; a duração do arquivo de vídeo não é medida automaticamente. O painel Tempo ao vivo mede o realizado por programa, pauta e bloco quando a produção inicia o cronômetro.
 
 ILUSTRA, VT, BOLETIM e VV são sinalizações de cada vídeo. Uma pauta pode ter vários vídeos com sinalizações diferentes. Cada cartão do painel contém título, sinalização e caminho, além de Salvar vídeo, Copiar caminho e Remover vídeo. O espelho mostra os títulos e as sinalizações para o operador. Vinhetas, comerciais e chamadas também podem ser sinalizados por vídeo. Intervalos e outros itens sem vídeo podem ser criados como pautas com título e texto próprios. Não há comando de câmera ou corte.
 
@@ -175,3 +175,25 @@ As pautas criadas a partir de modelos recebem IDs novos, sem marcação no ar, s
 A atualização cria as tabelas novas automaticamente e preserva as pautas existentes. Na primeira leitura, pautas antigas recebem Em produção; a pauta marcada no ar mantém No ar.
 
 Verificação adicional do TP: `node tests/test_tp_status.cjs` cobre marcação automática, conclusão da última pauta, repetição após conflito de revisão e ausência de envios pela tela projetada.
+
+## Edição de vídeo e alertas de alterações
+
+No cartão e no espelho, a etapa do vídeo aparece separada da situação editorial da pauta: **Aguardando material**, **Editando** ou **Vídeo pronto**. O editor escolhe a etapa na tela do cartão e clica em **Salvar etapa**. Enviar um vídeo conclui a etapa como Vídeo pronto quando não há uma alteração pendente de conferência.
+
+Quando o conteúdo da pauta (roteiro, pasta, texto, responsável ou duração) muda após o início da edição, editor e produção veem o aviso. A tela do editor atualiza o roteiro para consulta e preserva o caminho de vídeo que ele ainda está preenchendo. O editor deve ler e clicar em **Conferi a alteração do roteiro/material**; depois pode concluir a edição. Uma nova alteração exige nova conferência. Se a etapa já era Vídeo pronto, ela volta a Editando. Alterar apenas a situação No ar/Exibida não dispara esse aviso.
+
+## Pendências antes do programa
+
+O painel de pendências e os cartões mostram falta de roteiro, pasta dos materiais, vídeo pronto e texto de TP, além de edição incompleta ou pauta alterada. Abra o painel para ver as pautas e clicar no título. Na pauta, desmarque **Esta pauta exige vídeo** e/ou **Esta pauta exige texto de TP** para intervalos ou itens que não usam esses conteúdos. A dispensa de vídeo também dispensa roteiro e pasta de material nessa lista. Pautas exibidas, derrubadas ou adiadas não entram nas pendências do programa atual. Os avisos orientam a conferência; não impedem a operação do TP.
+
+## Blocos do espelho
+
+Direção e administração usam **Adicionar bloco** e o seletor de bloco em cada pauta para separar abertura, matérias, intervalos e encerramento. Os cabeçalhos mostram o previsto e o realizado de cada bloco. É possível renomear, ordenar e remover blocos vazios; antes de remover um bloco ocupado, mova suas pautas. Dentro de cada bloco, as alças e setas continuam organizando a sequência. O TP segue essa ordem. Os modelos preservam a estrutura dos blocos; as pautas antigas recebem Bloco 1 automaticamente, sem perda de conteúdo.
+
+## Tempo ao vivo
+
+Produção, direção e administração controlam **Iniciar programa**, **Pausar cronômetro**, **Retomar** e **Encerrar medição**. Inicie na entrada real do programa; apenas abrir o TP não inicia a medição. As mudanças No ar/Exibida do TP passam a dividir o tempo realizado entre as pautas e seus blocos. O painel compara realizado e previsto, mostra o tempo disponível até o limite da edição e estima quanto o fechamento ficará acima ou abaixo do previsto.
+
+Pausas não entram na contagem. O tempo é calculado e guardado no servidor; recarregar o navegador não reinicia a medição. Reiniciar medição apaga somente os tempos daquela edição, exige pausa/encerramento e confirmação. Encerrar medição para a contagem; a situação da pauta continua seguindo o TP. Restaurar conteúdo do histórico preserva a medição atual. Novas edições/modelos não herdam o cronômetro de outro programa.
+
+Verificações adicionais: `python tests/test_workflow.py` (relógio determinístico, etapas, pendências e blocos).

@@ -10,6 +10,7 @@ import secrets
 import socket
 import sqlite3
 import time
+import workflow
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -59,6 +60,12 @@ def new_edition_payload(c,program_id,template_id=None,fallback=None):
     payload=json.loads(template['payload']) if template else {'stories':[],'onair':None,'start':(fallback or {}).get('start','12:00'),'target':(fallback or {}).get('target',3600)}
     for story in payload['stories']:
         story['id']=uid();story['status']='em_producao';story['approved']=False
+    workflow.normalize(payload)
+    payload['live']=workflow.empty_live()
+    for story in payload['stories']:
+        story['content_revision']=1;story['editor_seen_revision']=1
+        story['editing_state']='pronto' if story.get('media') else 'aguardando'
+        for key in ['editing_by','editing_started_at','content_updated_by','content_updated_at']:story.pop(key,None)
     return payload
 
 def carry_story_to_next_day(c,row,story,user):
@@ -76,7 +83,14 @@ def carry_story_to_next_day(c,row,story,user):
         target=c.execute('SELECT * FROM editions WHERE id=?',(target_id,)).fetchone()
     data=payload_normalize(json.loads(target['payload']))
     copied=json.loads(json.dumps(story));copied.update(id=uid(),status='em_producao',approved=False,updated_by=user['name'],updated_at=time.time())
+    source=payload_normalize(json.loads(row['payload']))
+    block=next(b for b in source['blocks'] if b['id']==story['block_id'])
+    destination=next((b for b in data['blocks'] if b['name']==block['name']),None)
+    if not destination:
+        destination={'id':uid(),'name':block['name']};data['blocks'].append(destination)
+    copied['block_id']=destination['id']
     data['stories'].append(copied)
+    workflow.group_stories(data)
     c.execute('INSERT INTO history(edition_id,revision,user_id,user_name,action,stamp,payload) VALUES(?,?,?,?,?,?,?)',(target['id'],target['revision'],user['id'],user['name'],'proximo_dia',time.time(),target['payload']))
     c.execute('UPDATE editions SET revision=revision+1,payload=? WHERE id=?',(json.dumps(data,ensure_ascii=False),target['id']))
     c.execute('INSERT INTO story_carryovers VALUES(?,?,?,?)',(row['id'],story['id'],target['id'],copied['id']))
@@ -122,7 +136,7 @@ def payload_normalize(payload):
         story.setdefault('fixed',False)
         story.setdefault('material_folder','')
         story.setdefault('script','')
-    return payload
+    return workflow.normalize(payload)
 
 def story_clean(b, old, user):
     out = dict(old)
@@ -139,6 +153,15 @@ def story_clean(b, old, user):
     if user['role'] in LEAD and 'fixed' in b: out['fixed']=bool(b['fixed'])
     out.setdefault('fixed',False)
     out.setdefault('status','em_producao')
+    for key in ['requires_video','requires_tp']:
+        if key in b:
+            require(type(b[key]) is bool,400,'Exigência de conteúdo inválida.')
+            out[key]=b[key]
+    out.setdefault('editing_state','pronto' if old.get('media') else 'aguardando')
+    out.setdefault('content_revision',1)
+    out.setdefault('editor_seen_revision',out['content_revision'])
+    workflow.content_updated(old,out,user,time.time())
+    if out['media']!=old.get('media',[]):workflow.video_updated(out,user,time.time())
     out['updated_by'], out['updated_at'] = user['name'], time.time()
     if user['role'] in LEAD:
         out['approved'] = bool(b.get('approved',out.get('approved',False)))
@@ -187,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
                 if path in ['/sheets-help','/sheets-script']:
                     name='GOOGLE-SHEETS.txt' if path=='/sheets-help' else 'SanttosSheets.gs'
                     return self.reply(200,(ROOT/'integracoes'/name).read_bytes(),'text/plain; charset=utf-8')
-                name={'/':'index.html','/tp':'tp.html','/app.js':'app.js','/tp.js':'tp.js','/style.css':'style.css'}.get(path)
+                name={'/':'index.html','/tp':'tp.html','/app.js':'app.js','/tp.js':'tp.js','/style.css':'style.css','/workflow.js':'workflow.js'}.get(path)
                 require(name is not None,404,'Página não encontrada.')
                 mime='text/html; charset=utf-8' if name.endswith('html') else ('text/css; charset=utf-8' if name.endswith('css') else 'text/javascript; charset=utf-8')
                 return self.reply(200,(ROOT/'static'/name).read_bytes(),mime)
@@ -201,6 +224,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200,result,extra=extra)
         except Problem as e: self.reply(e.status,{'error':e.message})
         except sqlite3.IntegrityError: self.reply(409,{'error':'Já existe um registro com esses dados.'})
+        except workflow.WorkflowError as e: self.reply(400,{'error':str(e)})
         except (ValueError,KeyError,TypeError): self.reply(400,{'error':'Dados inválidos ou incompletos.'})
         except Exception:
             import traceback
@@ -394,7 +418,7 @@ class Handler(BaseHTTPRequestHandler):
             if default:c.execute('UPDATE templates SET is_default=0 WHERE program_id=?',(row['program_id'],))
             previous=c.execute('SELECT id FROM templates WHERE program_id=? AND name=?',(row['program_id'],name)).fetchone()
             tid=previous['id'] if previous else uid()
-            data={'stories':stories,'start':data['start'],'target':data['target'],'onair':None}
+            data={'stories':stories,'start':data['start'],'target':data['target'],'onair':None,'blocks':data['blocks']}
             c.execute('INSERT INTO templates VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,is_default=excluded.is_default',(tid,row['program_id'],name,json.dumps(data),default))
             return {'id':tid},None
         if path=='/api/editions' and mutate:
@@ -416,12 +440,24 @@ class Handler(BaseHTTPRequestHandler):
                 if user['role']=='dtv':
                     stories=[{k:s[k] for k in ['id','title','tp','media','status','approved']} for s in payload['stories']]
                     return {**{k:row[k] for k in ['id','program_id','day','label','revision','approval']},'payload':{'stories':stories,'onair':payload['onair']},'tp_control':True},None
-                return {**dict(row),'payload':payload,'tp_control':user['role'] in ['admin','diretor','produtor']},None
+                return {**dict(row),'payload':payload,'workflow':workflow.summary(payload,time.time()),'tp_control':user['role'] in ['admin','diretor','produtor']},None
             require(path=='/api/edition',405,'Método inválido.')
             require(b.get('revision')==row['revision'],409,'Outra pessoa alterou esta edição. Seu texto foi mantido na tela. Recarregue a edição antes de tentar salvar novamente.')
             action=b.get('action'); stories=payload['stories']; leader=user['role'] in LEAD
-            require(user['role']!='editor' or action in ['video_save','video_remove'],403,'O editor não pode alterar a pauta; envie somente o vídeo final.')
-            if action in ['add','request']:
+            require(user['role']!='editor' or action in ['video_save','video_remove','editing_state','editing_ack'],403,'O editor não pode alterar a pauta; envie somente o vídeo final.')
+            if action in ['editing_state','editing_ack']:
+                require(user['role'] in VIDEO_EDITORS,403,'Somente a edição controla a etapa do vídeo.')
+                story=next((s for s in stories if s['id']==b.get('story_id')),None)
+                require(story,404,'Pauta não encontrada.')
+                if action=='editing_state':workflow.editing_action(story,b.get('state'),user,time.time())
+                else:story['editor_seen_revision']=story['content_revision']
+            elif action=='block':
+                require(user['role'] in ['admin','diretor'],403,'Somente direção e administração organizam os blocos.')
+                workflow.block_action(payload,b,uid())
+            elif action=='live_control':
+                require(user['role'] in ['admin','diretor','produtor'],403,'Somente a produção controla o cronômetro.')
+                workflow.live_action(payload,b.get('operation'),time.time())
+            elif action in ['add','request']:
                 story={'id':uid(),'owner':user['id'],'title':'Nova pauta','tp':'','gc_title':'','gc_secondary':'','gc_main':'','notes':'','reporter':user['name'],'media':[],'duration':0,'approved':False}
                 story=story_clean(b.get('story',{}),story,user)
                 if action=='request':
@@ -453,7 +489,7 @@ class Handler(BaseHTTPRequestHandler):
                         require(index is not None,400,'Informe o vídeo.')
                         story['media'].pop(index)
                     story['updated_by'],story['updated_at']=user['name'],time.time()
-                    if user['role']=='reporter': story['approved']=False
+                    workflow.video_updated(story,user,time.time())
                 else: stories[stories.index(story)]=story_clean(b.get('story',{}),story,user)
             elif action=='status':
                 story=next((x for x in stories if x['id']==b.get('story_id')),None)
@@ -503,10 +539,14 @@ class Handler(BaseHTTPRequestHandler):
                 require(not payload['onair'],409,'Encerre o estado no ar antes de restaurar.')
                 old=c.execute('SELECT payload FROM history WHERE id=? AND edition_id=?',(b.get('history_id'),ident)).fetchone()
                 require(old,404,'Versão não encontrada.')
-                payload=payload_normalize(json.loads(old['payload']));payload['onair']=None
+                current_live=payload['live']
+                payload=payload_normalize(json.loads(old['payload']));payload['onair']=None;payload['live']=current_live
                 for item in payload['stories']:
                     if item['status']=='no_ar':item['status']='em_producao'
             else: raise Problem(400,'Ação inválida.')
+            workflow.normalize(payload)
+            workflow.group_stories(payload)
+            workflow.sync_live_story(payload,payload.get('onair'),time.time())
             # The history stores the state BEFORE the named action, allowing undo.
             c.execute('INSERT INTO history(edition_id,revision,user_id,user_name,action,stamp,payload) VALUES(?,?,?,?,?,?,?)',(ident,row['revision'],user['id'],user['name'],action,time.time(),row['payload']))
             c.execute('UPDATE editions SET revision=revision+1,payload=? WHERE id=?',(json.dumps(payload,ensure_ascii=False),ident))

@@ -448,6 +448,107 @@ class Contracts(unittest.TestCase):
         self.assertEqual(self.write('tp_onair',self.dtv,story_id=sid)[0],409)
         call(self.admin,'programs',{'id':self.program,'name':'Sem aprovação','approval':False})
 
+    def test_44_editing_progress_alert_ack_and_video_delivery(self):
+        sid=self.add(self.reporter1,script='Roteiro original',material_folder=r'C:\Materiais')
+        self.assertEqual(self.write('editing_state',self.editor,story_id=sid,state='editando')[0],200)
+        for actor in [self.reporter1,self.produtor,self.dtv]:
+            self.assertEqual(self.write('editing_state',actor,story_id=sid,state='pronto')[0],403)
+        self.assertEqual(self.write('editing_state',self.editor,story_id=sid,state='pronto')[0],400)
+        self.write('edit',self.reporter1,story_id=sid,story={'script':'Roteiro revisado'})
+        edition=self.read();story=edition['payload']['stories'][0]
+        self.assertTrue(edition['workflow']['stories'][0]['editing_changed'])
+        self.assertEqual(story['content_updated_by'],'reporter1')
+        self.assertEqual(self.write('editing_ack',self.reporter1,story_id=sid)[0],403)
+        video={'title':'Final','path':r'C:\Final.mp4','type':'VT'}
+        self.assertEqual(self.write('video_save',self.editor,story_id=sid,media_index=None,video=video)[0],200)
+        self.assertEqual(self.read()['payload']['stories'][0]['editing_state'],'editando')
+        self.assertTrue(self.read()['workflow']['stories'][0]['editing_changed'])
+        self.assertEqual(self.write('editing_ack',self.editor,story_id=sid)[0],200)
+        self.assertEqual(self.write('editing_state',self.editor,story_id=sid,state='pronto')[0],200)
+        self.assertFalse(self.read()['workflow']['stories'][0]['editing_changed'])
+        before=self.read()['payload']['stories'][0]['content_revision']
+        self.write('status',story_id=sid,status='pronta')
+        self.assertEqual(self.read()['payload']['stories'][0]['content_revision'],before)
+        self.write('edit',self.reporter1,story_id=sid,story={'script':'Mudou novamente'})
+        self.assertEqual(self.read()['payload']['stories'][0]['editing_state'],'editando')
+        self.assertTrue(self.read()['workflow']['stories'][0]['editing_changed'])
+
+    def test_45_pending_checklist_and_dtv_privacy(self):
+        sid=self.add(self.reporter1,tp='')
+        result=self.read()['workflow']['stories'][0]
+        self.assertIn('Sem roteiro',result['warnings'])
+        self.assertIn('Sem vídeo pronto',result['warnings'])
+        self.write('edit',self.reporter1,story_id=sid,story={'requires_video':False,'requires_tp':False})
+        self.assertEqual(self.read()['workflow']['stories'][0]['warnings'],[])
+        self.assertNotIn('workflow',call(self.dtv,'edition?id='+self.edition)[1])
+        self.assertNotIn('editing_state',call(self.dtv,'edition?id='+self.edition)[1]['payload']['stories'][0])
+
+    def test_46_blocks_permissions_order_and_template_preservation(self):
+        first,second=self.add(fixed=True),self.add()
+        for actor in [self.reporter1,self.produtor,self.editor,self.dtv]:
+            self.assertEqual(self.write('block',actor,operation='add',name='Não permitido')[0],403)
+        self.assertEqual(self.write('block',operation='add',name='Bloco 2')[0],200)
+        blocks=self.read()['payload']['blocks'];target=blocks[1]['id']
+        self.assertEqual(self.write('block',operation='move_story',story_id=first,block_id=target)[0],200)
+        self.assertEqual([s['id'] for s in self.read()['payload']['stories']],[second,first])
+        self.assertEqual(self.write('block',operation='remove',block_id=target)[0],400)
+        self.assertEqual(self.write('block',operation='reorder',order=[target,blocks[0]['id']])[0],200)
+        self.assertEqual([s['id'] for s in self.read()['payload']['stories']],[first,second])
+        code,template=call(self.admin,'templates',{'edition_id':self.edition,'name':'Com blocos','fixed_only':False,'is_default':False})
+        self.assertEqual(code,200)
+        _,result=call(self.admin,'editions',{'program_id':self.program,'day':'2026-09-23','label':'Blocos','template_id':template['id']})
+        restored=call(self.admin,'edition?id='+result['id'])[1]['payload']
+        self.assertEqual(restored['blocks'],self.read()['payload']['blocks'])
+        self.assertEqual(restored['stories'][0]['block_id'],target)
+        self.assertEqual(restored['live']['state'],'idle')
+
+    def test_47_live_controls_permissions_and_persistence(self):
+        sid=self.add()
+        for actor in [self.reporter1,self.editor,self.dtv]:self.assertEqual(self.write('live_control',actor,operation='start')[0],403)
+        self.write('onair',story_id=sid)
+        self.assertEqual(self.read()['payload']['live']['state'],'idle')
+        self.assertEqual(self.write('live_control',self.produtor,operation='start')[0],200)
+        self.assertEqual(self.read()['payload']['live']['active_story_id'],sid)
+        self.assertEqual(self.write('live_control',operation='start')[0],400)
+        self.assertEqual(self.write('live_control',operation='reset')[0],400)
+        self.assertEqual(self.write('live_control',operation='pause')[0],200)
+        paused=self.read()['workflow']['live']['elapsed']
+        self.assertEqual(self.read()['workflow']['live']['elapsed'],paused)
+        self.assertEqual(self.write('live_control',operation='resume')[0],200)
+        self.assertEqual(self.write('live_control',operation='finish')[0],200)
+        self.assertGreaterEqual(self.read()['workflow']['live']['elapsed'],paused)
+        self.assertEqual(self.write('live_control',operation='reset')[0],200)
+        self.assertEqual(self.read()['workflow']['live']['elapsed'],0)
+
+    def test_48_deferred_story_preserves_block_without_copying_live_clock(self):
+        sid=self.add()
+        self.write('block',operation='rename',block_id='principal',name='Abertura')
+        self.write('status',story_id=sid,status='proximo_dia')
+        target=next(e for e in call(self.admin,'state')[1]['editions'] if e['day']=='2026-09-22' and e['label']==self._testMethodName)
+        result=call(self.admin,'edition?id='+target['id'])[1]['payload']
+        copied=result['stories'][0]
+        self.assertEqual(next(b['name'] for b in result['blocks'] if b['id']==copied['block_id']),'Abertura')
+        self.assertEqual(result['live']['elapsed'],0)
+
+    def test_49_restoring_content_does_not_restore_a_running_clock(self):
+        self.add()
+        self.write('live_control',operation='start')
+        self.write('live_control',operation='pause')
+        live=self.read()['payload']['live']
+        history=call(self.admin,'history?id='+self.edition)[1]
+        self.assertEqual(self.write('restore',history_id=history[0]['id'])[0],200)
+        self.assertEqual(self.read()['payload']['live'],live)
+        self.assertEqual(self.read()['payload']['live']['state'],'paused')
+
+    def test_50_stale_editor_ack_cannot_hide_a_new_change(self):
+        sid=self.add(self.reporter1,script='Original')
+        self.write('editing_state',self.editor,story_id=sid,state='editando')
+        self.write('edit',self.reporter1,story_id=sid,story={'script':'Primeira alteração'})
+        revision=self.read()['revision']
+        self.write('edit',self.reporter1,story_id=sid,story={'script':'Nova alteração durante a conferência'})
+        self.assertEqual(call(self.editor,'edition',{'id':self.edition,'revision':revision,'action':'editing_ack','story_id':sid})[0],409)
+        self.assertTrue(self.read()['workflow']['stories'][0]['editing_changed'])
+
 if __name__=='__main__':
     try: unittest.main(verbosity=2)
     finally: httpd.shutdown();TMP.cleanup()

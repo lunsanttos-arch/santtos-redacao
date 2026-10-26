@@ -103,3 +103,15 @@ node tests/test_sheets_script.cjs
 ```
 
 Ensaio adicional na emissora: solicite uma pauta a um repórter e edite com a conta dele; crie uma edição com modelo fixo e altere-a sem modificar a origem; detecte e selecione o segundo monitor do TP; arraste o slider durante a leitura; configure uma aba de teste do Sheets, publique GCs, inverta duas pautas e derrube uma; confirme as três colunas e a remoção da linha antiga, depois confira o vMix.
+
+## Fluxo de edição, pendências, blocos e medição — 26/10/2026
+
+Aprovados: 50 testes HTTP/SQLite, 6 testes determinísticos de workflow/relógio, 6 testes de Google Sheets com envio simulado, 5 testes da integração desktop e 18 verificações JavaScript (TP, apresentador, sincronização de situação e Apps Script simulado).
+
+O teste em Chromium real usou sessões separadas de administrador, repórter, editor e DTV. Verificados: criação e movimentação entre blocos; pendências opcionais; início, pausa, retomada e persistência da medição ao recarregar; mudança de roteiro durante a edição com preservação do caminho de vídeo ainda não enviado; conferência explícita; nova mudança durante a própria conferência (sem apagar o aviso); entrega de vídeo e etapa Vídeo pronto; restrições do DTV. Layout também conferido em largura de 390px.
+
+Os testes de relógio usam instantes controlados e verificam tempos exatos de pauta, bloco, programa, pausas e atraso previsto. O HTTP verifica permissões, modelos com blocos, adiamento preservando bloco, restauração de conteúdo sem ressuscitar um cronômetro antigo e rejeição de conferência em revisão desatualizada. Pautas legadas recebem os novos padrões sem apagar conteúdo.
+
+A seleção nativa do Windows foi simulada no teste de navegador. Monitores, equipamentos de TP, pastas de rede Windows e conexões reais de Google Sheets/vMix continuam exigindo ensaio na emissora.
+
+Para repetir as verificações novas: `python tests/test_workflow.py` e `node tests/test_tp_status.cjs`, além das suítes anteriores.

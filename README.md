@@ -56,3 +56,12 @@ Consulte [LEIA-ME.md](LEIA-ME.md) para operação e [VALIDACAO.md](VALIDACAO.md)
 - TP com detecção e seleção do monitor de projeção e controle deslizante de fonte atualizado durante o movimento.
 
 Para o Google Sheets, siga [a configuração inicial](integracoes/GOOGLE-SHEETS.txt). O código do Apps Script está incluído no repositório e também pode ser aberto pelo botão Google Sheets dentro do sistema. É necessário implantar o script na sua planilha; a instalação do Santtos sozinha não autoriza a conta Google.
+
+## Fluxo da redação e operação ao vivo
+
+- Etapas da edição: Aguardando material, Editando e Vídeo pronto, visíveis para a produção.
+- Pendências por pauta e confirmação de alterações do roteiro pelo editor.
+- Espelho por blocos, com duração prevista e realizada.
+- Cronômetro persistente do programa, com pausa, retomada e previsão de atraso.
+
+A atualização preserva as pautas existentes e atribui Bloco 1 aos espelhos antigos. Consulte os fluxos e permissões em LEIA-ME.md.
