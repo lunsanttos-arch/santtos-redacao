@@ -52,10 +52,8 @@ Consulte [LEIA-ME.md](LEIA-ME.md) para operação e [VALIDACAO.md](VALIDACAO.md)
 - Situação de cada pauta no espelho: em produção, falta vídeo, pronta, no ar, exibida e derrubada.
 - Solicitação de pautas com responsável, prazo e orientações; filtro Minhas pautas.
 - Pautas fixas e modelos de edição por programa, com cópias independentes a cada dia.
-- Publicação de GCs direto no Google Sheets via Apps Script, com sincronização automática opcional da edição publicada e estado de envio.
+- Fonte JSON direta para o UTC vMix, com todos os GCs elegíveis da edição e conferência da quantidade de linhas.
 - TP com detecção e seleção do monitor de projeção e controle deslizante de fonte atualizado durante o movimento.
-
-Para o Google Sheets, siga [a configuração inicial](integracoes/GOOGLE-SHEETS.txt). O código do Apps Script está incluído no repositório e também pode ser aberto pelo botão Google Sheets dentro do sistema. É necessário implantar o script na sua planilha; a instalação do Santtos sozinha não autoriza a conta Google.
 
 ## Fluxo da redação e operação ao vivo
 
@@ -72,7 +70,7 @@ Com o Santtos aberto, execute **PREENCHER-PAUTAS-TESTE.bat** na pasta do sistema
 
 O gerador cria um novo programa TESTE — DEMONSTRAÇÃO a cada execução, uma edição Ensaio com 8 pautas e 3 blocos e uma cópia de esporte no dia seguinte. Inclui roteiro, TP, GCs, pautas fixas, intervalo sem exigência de vídeo/TP, edição em andamento e um roteiro alterado para exercitar a conferência. As pautas são atribuídas ao primeiro repórter já cadastrado, quando existir; caso contrário, à conta que executou o gerador. Nenhuma conta é criada.
 
-O programa de teste tem previsão de 10 minutos. Os relógios não são iniciados, os dados reais não são alterados e nenhum GC é enviado automaticamente. Para testar Google Sheets/vMix, configure uma aba separada de TESTE no novo programa antes de publicar; não use a aba de um programa real. Os arquivos de vídeo não são copiados nem gerados. Se usar DTV em outro PC, o caminho do vídeo precisa ser compartilhado e acessível também nele.
+O programa de teste tem previsão de 10 minutos. Os relógios não são iniciados, os dados reais não são alterados e nenhum GC é enviado automaticamente. Para testar o UTC/vMix, ative a fonte JSON da edição Ensaio na data escolhida. Ela possui seis GCs elegíveis; a edição do dia seguinte contém apenas ESPORTE. Os arquivos de vídeo não são copiados nem gerados. Se usar DTV em outro PC, o caminho do vídeo precisa ser compartilhado e acessível também nele.
 
 Também pode executar `python preencher_testes.py --server http://localhost:8790`. Para escolher a data, acrescente `--day AAAA-MM-DD`. Se ocorrer falha de conexão no meio da criação, os exemplos já criados permanecem no programa TESTE; repetir o gerador cria outro programa separado, sem apagar ou substituir o anterior.
 
@@ -81,6 +79,6 @@ Também pode executar `python preencher_testes.py --server http://localhost:8790
 Abra uma edição e clique em **UTC vMix · JSON** como administrador, diretor ou
 produtor. Ative a fonte e copie a URL para o UTC de 23/03/2023: JSONPath
 `$.rows[*]`, Group By `1`, colunas `titulo`, `texto_secundario` e
-`texto_principal`, nesta ordem. A fonte acompanha os GCs salvos da edição e
+`texto_principal`, nesta ordem, separados por | em cada linha. Para templates com dois campos, o diálogo oferece uma URL própria que mantém o título como identificação na lista e envia secundário/principal. Confira a quantidade de GCs e as exclusões antes de copiar a URL. A fonte acompanha os GCs salvos da edição e
 respeita aprovação e pautas derrubadas/adiadas. A chave de leitura pode ser
 renovada ou desativada. Veja [a configuração completa](integracoes/UTC-VMIX.md).

@@ -1,6 +1,6 @@
 """Create an isolated demo program through the running Santtos HTTP API.
 
-No direct database access, user creation, deletion, or Google Sheets publication.
+No direct database access, user creation, deletion, or feed activation.
 Python 3.11+; standard library only. Run PREENCHER-PAUTAS-TESTE.bat on Windows.
 """
 import argparse
@@ -166,7 +166,7 @@ def main():
     args = parser.parse_args()
     print('SANTTOS — PAUTAS DE DEMONSTRAÇÃO\n')
     print('Cria 8 pautas em um NOVO programa TESTE, 3 blocos e uma cópia no próximo dia.')
-    print('Não altera as pautas reais, não cria contas e não publica GCs no Google Sheets.')
+    print('Não altera as pautas reais, não cria contas e não ativa fontes de GC.')
     url = args.server or input('Servidor [http://localhost:8790]: ').strip() or 'http://localhost:8790'
     client = Client(url)
     if client.call('status').get('setup'):
@@ -191,7 +191,7 @@ def main():
         print('Teste o espelho, os 3 blocos, o TP, as etapas de edição, as pendências e o aviso de roteiro alterado.')
         print('A pauta de esporte foi copiada para o dia seguinte; os relógios não foram iniciados.')
         print('Para DTV em outro computador, use caminhos de rede compartilhados acessíveis também naquele PC.')
-        print('Os GCs estão preenchidos, mas só serão enviados se você configurar e publicar este programa.')
+        print('Abra UTC vMix · JSON na edição Ensaio desta data: há 6 GCs elegíveis. A edição do dia seguinte tem somente ESPORTE.')
     finally:
         client.call('logout', {})
 

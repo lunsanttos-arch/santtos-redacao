@@ -19,7 +19,7 @@ class DemoTests(unittest.TestCase):
         cls.real_edition = cls.admin.call('editions', {'program_id': cls.real_program, 'day': '2026-10-27', 'label': 'Não alterar'})['id']
         cls.admin.call('edition', {'id': cls.real_edition, 'revision': 0, 'action': 'add', 'story': {'title': 'Pauta real preservada', 'script': 'Conteúdo original'}})
 
-    def test_isolated_program_full_workflow_without_fake_video_or_sheets(self):
+    def test_isolated_program_full_workflow_without_fake_video_or_enabled_feed(self):
         before = self.admin.call('edition?id=' + self.real_edition)
         state = self.admin.call('state')
         result = populate(self.admin, date(2026, 10, 27), material_folder=TMP.name, progress=lambda _: None)
@@ -40,7 +40,13 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(after['revision'], before['revision'])
         self.assertEqual(len(self.admin.call('state')['users']), len(state['users']))
         with server.connection() as connection:
-            self.assertEqual(connection.execute('SELECT count(*) FROM sheets').fetchone()[0], 0)
+            self.assertEqual(connection.execute('SELECT count(*) FROM utc_feeds').fetchone()[0], 0)
+        today_feed=self.admin.call('utc/config', {'edition_id':result['edition_id'],'operation':'enable'})
+        tomorrow_feed=self.admin.call('utc/config', {'edition_id':tomorrow['id'],'operation':'enable'})
+        self.assertEqual(today_feed['row_count'],6)
+        self.assertEqual(tomorrow_feed['row_count'],1)
+        self.assertEqual(tomorrow_feed['preview'][0]['titulo'],'ESPORTE')
+        self.assertIn('GC não preenchido',[item['reason'] for item in today_feed['excluded']])
 
     def test_optional_local_video_creates_ready_delivery_and_runs_stay_separate(self):
         video = Path(TMP.name) / 'arquivo-de-teste.mp4'

@@ -249,34 +249,19 @@ class Contracts(unittest.TestCase):
         copied_id=call(self.admin,'editions',{'program_id':pid,'day':'2026-10-01','label':'Vídeos'})[1]['id']
         self.assertEqual(len(call(self.admin,'edition?id='+copied_id)[1]['payload']['stories'][0]['media']),1)
 
-    def test_31_sheets_configuration_and_active_edition(self):
-        from sheets_sync import sync_once
-        url='https://script.google.com/macros/s/test_deployment/exec';token='test-token-'+'a'*30
-        cfg={'program_id':self.program,'url':url,'token':token,'tab':'GCs','auto':True}
-        self.assertEqual(call(self.reporter1,'sheets',cfg)[0],403)
-        self.assertEqual(call(self.admin,'sheets',{**cfg,'url':'http://127.0.0.1/private'})[0],400)
-        self.assertEqual(call(self.admin,'sheets',cfg)[0],200)
-        saved=call(self.admin,'sheets?program_id='+self.program)[1]
-        self.assertNotIn('token',saved);self.assertTrue(saved['has_token'])
-        one=self.add(gc_title='Título',gc_secondary='Secundário',gc_main='Principal');two=self.add(gc_main='=1+1')
-        delivered=[]
-        sender=lambda url,key,tab,rows:delivered.append(rows)
-        sync_once(server.connection,sender);self.assertEqual(delivered,[])
-        self.assertEqual(call(self.admin,'sheets',{'program_id':self.program,'action':'publish','edition_id':self.edition})[0],200)
-        sync_once(server.connection,sender)
-        self.assertEqual(delivered[-1][1],['Título','Secundário','Principal']);self.assertEqual(delivered[-1][2][2],"'=1+1")
-        sync_once(server.connection,sender);self.assertEqual(len(delivered),1)
-        self.write('reorder',order=[two,one]);sync_once(server.connection,sender)
-        self.assertEqual(delivered[-1][1][2],"'=1+1")
-        self.write('status',story_id=two,status='derrubada');sync_once(server.connection,sender)
-        self.assertEqual(len(delivered[-1]),2)
-        other=call(self.admin,'editions',{'program_id':self.program,'day':'2026-10-02','label':'Futura'})[1]['id']
-        call(self.admin,'edition',{'id':other,'revision':0,'action':'add','story':{'title':'Futura','gc_main':'Não publicar'}})
-        before=len(delivered);sync_once(server.connection,sender);self.assertEqual(len(delivered),before)
-        # Blank token retains the secret; saving settings unpublishes current edition.
-        self.assertEqual(call(self.admin,'sheets',{**cfg,'token':''})[0],200)
-        self.assertIsNone(call(self.admin,'sheets?program_id='+self.program)[1]['edition_id'])
-        with server.connection() as c:c.execute('DELETE FROM sheets')
+    def test_31_sheets_removed_without_deleting_legacy_data(self):
+        with server.connection() as c:
+            c.execute('CREATE TABLE IF NOT EXISTS sheets(program_id TEXT,token TEXT,auto INTEGER)')
+            c.execute("INSERT INTO sheets VALUES('legacy','keep-private',1)")
+        server.initialize()
+        for route in ['sheets?program_id='+self.program]:
+            self.assertEqual(call(self.admin,route)[0],404)
+        self.assertEqual(call(self.admin,'sheets',{'program_id':self.program,'action':'publish'})[0],404)
+        for route in ['/sheets-help','/sheets-script']:
+            with self.assertRaises(urllib.error.HTTPError) as error:self.admin.open(BASE+route)
+            self.assertEqual(error.exception.code,404)
+        with server.connection() as c:
+            self.assertEqual(c.execute("SELECT token FROM sheets WHERE program_id='legacy'").fetchone()[0],'keep-private')
 
     def test_32_monitor_protocol_and_permissions(self):
         code,result=call(self.dtv,'desktop/start',{'mode':'screens'});self.assertEqual(code,200);ticket=result['ticket']
@@ -589,16 +574,16 @@ class Contracts(unittest.TestCase):
         before=self.read()['revision']
         rows=call(public,path)[1]['rows']
         self.assertEqual(len(rows),2)
-        self.assertEqual(rows[0],{'titulo':'=Título "ação"','texto_secundario':'Secundário','texto_principal':'Principal\nLinha 2'})
-        self.assertEqual(list(rows[0]),['titulo','texto_secundario','texto_principal'])
+        self.assertEqual(rows[0],'=Título "ação"|Secundário|Principal Linha 2')
+        self.assertEqual(rows[1],'Outro||Texto')
         self.assertNotIn('SEGREDO',json.dumps(rows))
         self.assertNotIn('ROTEIRO PRIVADO',json.dumps(rows))
         self.assertEqual(self.read()['revision'],before)
         order=[s['id'] for s in self.read()['payload']['stories']]
         self.write('reorder',order=[two,one,order[2]])
-        self.assertEqual(call(public,path)[1]['rows'][0]['titulo'],'Outro')
+        self.assertEqual(call(public,path)[1]['rows'][0].split('|')[0],'Outro')
         self.write('edit',story_id=two,story={'gc_main':'Atualizado'})
-        self.assertEqual(call(public,path)[1]['rows'][0]['texto_principal'],'Atualizado')
+        self.assertEqual(call(public,path)[1]['rows'][0].split('|')[2],'Atualizado')
         self.write('status',story_id=two,status='derrubada')
         self.assertEqual(len(call(public,path)[1]['rows']),1)
         self.write('status',story_id=one,status='proximo_dia')
@@ -613,10 +598,37 @@ class Contracts(unittest.TestCase):
         public=client()
         self.assertEqual(call(public,path)[1],{'rows':[]})
         self.write('edit',story_id=sid,story={'approved':True})
-        self.assertEqual(call(public,path)[1]['rows'][0]['texto_principal'],'Pendente')
+        self.assertEqual(call(public,path)[1]['rows'][0].split('|')[2],'Pendente')
         other=call(self.admin,'editions',{'program_id':program,'day':'2026-10-28','label':'UTC'})[1]['id']
         self.assertFalse(call(self.admin,'utc/config?edition_id='+other)[1]['enabled'])
-        self.assertEqual(call(public,path)[1]['rows'][0]['texto_principal'],'Pendente')
+        self.assertEqual(call(public,path)[1]['rows'][0].split('|')[2],'Pendente')
+
+    def test_54_utc_all_stories_and_two_field_list_tags(self):
+        for i in range(12):self.add(gc_title=f'GC {i}',gc_secondary=f'Secundário {i}',gc_main=f'Principal {i}')
+        special=self.add(gc_title='Título ~teste|ok',gc_secondary='',gc_main='Principal ~nome|valor\ncontinua')
+        self.add(gc_main='Não aprovada',approved=False)
+        self.add(gc_main='Sem problema de vídeo',requires_video=True)
+        _,cfg=call(self.admin,'utc/config',{'edition_id':self.edition,'operation':'enable'})
+        self.assertEqual(cfg['row_count'],15)
+        self.assertEqual(cfg['edition']['day'],'2026-09-21')
+        self.assertEqual(len(cfg['preview']),15)
+        path=cfg['path'].removeprefix('/api/')
+        rows=call(client(),path)[1]['rows']
+        self.assertEqual(len(rows),15)
+        self.assertEqual([r.split('|')[0] for r in rows[:12]],[f'GC {i}' for i in range(12)])
+        self.assertTrue(all(len(r.split('|'))==3 for r in rows))
+        self.assertEqual(rows[12],'Título ~~teste¦ok||Principal ~~nome¦valor continua')
+        two=call(client(),cfg['two_field_path'].removeprefix('/api/'))[1]['rows']
+        self.assertEqual(len(two),15)
+        self.assertEqual(two[0],'Secundário 0~GC 0|Principal 0')
+        # Mirror UTC 2023 EscapeAt/ConvertBack: doubled ~ is literal; single ~ is tag.
+        def utc_value(value):return value.replace('~~','\0').split('~')[0].replace('\0','~')
+        self.assertEqual([utc_value(v) for v in two[12].split('|')],['','Principal ~nome¦valor continua'])
+        self.write('status',story_id=special,status='derrubada')
+        cfg=call(self.admin,'utc/config?edition_id='+self.edition)[1]
+        self.assertEqual(cfg['row_count'],14)
+        self.assertEqual(cfg['excluded'][0]['reason'],'Pauta derrubada')
+        self.assertEqual(call(client(),path+'&layout=bad')[0],404)
 
 if __name__=='__main__':
     try: unittest.main(verbosity=2)

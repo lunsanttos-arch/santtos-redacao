@@ -148,3 +148,35 @@ O runner recebeu python3-tk para executar o contrato desktop existente; a
 seleção nativa do Windows continua simulada. O UTC/vMix real de 23/03/2023 não
 foi conectado. Deve-se ensaiar atualização periódica, mapeamento do template,
 remoção de linhas e fonte vazia no equipamento antes de operar ao vivo.
+
+## Correção do formato UTC e remoção de Sheets — 27/10/2026
+
+A orientação anterior de usar objetos em rows estava incorreta para o UTC de
+23/03/2023. O código público dessa versão chama ToString em cada token JSON e
+separa a tabela com |; não mapeia propriedades de objetos por nome. A fonte padrão
+agora envia strings título|secundário|principal, com JSONPath $.rows[*] e Group By 1.
+A URL alternativa layout=two usa secundário~título|principal: o título é uma tag
+visual da lista, enquanto Description e Headline recebem os dois textos.
+
+Aprovados localmente: 54 testes HTTP/SQLite, 6 workflow, 5 desktop e 3 demonstração
+(68 testes Python), 17 cenários JavaScript do TP/apresentador/situação, sintaxe dos
+três scripts JavaScript e compilação Python. Removidos os testes e o código do
+Google Sheets e Apps Script junto da funcionalidade descontinuada. O contrato de
+migração verifica que a configuração antiga no banco é preservada e suas rotas
+ficam indisponíveis; não existe mais worker que envie dados a planilhas.
+
+O novo contrato verifica 15 GCs de pautas diferentes na mesma edição, inclusive
+campos vazios, pendência de vídeo, textos com |, ~ e quebra de linha, ordem,
+exclusões, contagem e os dois layouts. O teste de demonstração confirma seis GCs
+na data inicial e um na cópia do dia seguinte, sem misturar as fontes.
+
+Em Chromium real com banco temporário: login, abertura da edição, conferência de
+12 GCs, ativação, respostas das duas URLs, título de identificação, contagem e
+preview, atualização do diálogo, ausência de controles/requisições Sheets e de
+erros JavaScript. Layout conferido em 1280px e 390px. O comportamento de tags e
+separadores foi conferido contra o código do UTC e simulado em teste; o programa
+Windows UTC e o vMix da emissora não foram executados neste ambiente.
+
+Para repetir: python tests/test_server.py, python tests/test_workflow.py,
+python tests/test_desktop.py, python tests/test_demo.py, node tests/test_tp.cjs,
+node tests/test_tp_presenter.cjs e node tests/test_tp_status.cjs.

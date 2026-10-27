@@ -16,7 +16,6 @@ jobs:
         run: |
           python3 tests/test_server.py
           python3 tests/test_workflow.py
-          python3 tests/test_sheets.py
           python3 tests/test_desktop.py
           python3 tests/test_demo.py
       - name: JavaScript contracts
@@ -27,4 +26,3 @@ jobs:
           node tests/test_tp.cjs
           node tests/test_tp_presenter.cjs
           node tests/test_tp_status.cjs
-          node tests/test_sheets_script.cjs

@@ -80,11 +80,13 @@ Se o servidor cair, o texto já carregado continua rolando e aparece aviso de de
 
 Pautas derrubadas ou com GC totalmente vazio são omitidas. Se a aprovação estiver ativada, pautas pendentes também são omitidas. Textos que poderiam virar fórmulas recebem apóstrofo de proteção na exportação.
 
-O CSV continua disponível. Para envio direto, abra **Google Sheets** no programa e siga [integracoes/GOOGLE-SHEETS.txt](integracoes/GOOGLE-SHEETS.txt). A configuração inicial exige criar uma implantação do Apps Script na sua planilha e cadastrar URL, chave e aba de destino.
+Para integração direta, abra **UTC vMix · JSON** na edição desejada como administrador, diretor ou produtor. Confira programa, data e quantidade de GCs; a janela mostra todos os textos e o motivo de cada exclusão. Ative a fonte e copie a URL. No UTC de 23/03/2023 use JSON Data, JSONPath `$.rows[*]`, Group By `1` e Table marcado.
 
-Abra a edição desejada e clique em **Publicar GCs**. Marque a opção de sincronização automática para enviar os GCs salvos e as mudanças de ordem dessa edição. Abrir outra edição não troca a publicação. As colunas A:C da aba dedicada são substituídas, com cabeçalhos na primeira linha; linhas antigas são esvaziadas. Acompanhe Pendente, Enviando, Sincronizado ou Erro no espelho. Salvar as configurações pausa a publicação anterior, exigindo Publicar GCs novamente.
+A URL padrão entrega cada GC como `título|secundário|principal`: são três destinos em Title Mapping, nessa ordem. Se seu template tiver apenas Headline e Description, use **Copiar URL · 2 campos**: o título fica como identificação da lista e os textos são enviados primeiro a Description.Text (secundário) e depois a Headline.Text (principal). A fonte só atualiza textos; colocar o GC no ar continua sob controle do operador no UTC/vMix.
 
-A confirmação de envio é do Google Sheets. Não há comando para disparar GC, vídeo ou corte no vMix. Confira o mapeamento e a atualização da fonte de dados no vMix usado no estúdio.
+A fonte é vinculada à edição da URL. Todos os GCs elegíveis das pautas dela são incluídos; abrir outra edição no navegador não muda a fonte já configurada no UTC. Na demonstração, a edição Ensaio da data inicial possui seis GCs; a edição do dia seguinte contém apenas ESPORTE. Use a conferência de GCs para verificar a fonte correta.
+
+Google Sheets, Apps Script, publicação e sincronização automática com planilhas foram removidos. A atualização não apaga os GCs, as pautas nem configurações antigas já existentes no banco; essas configurações não são mais usadas. O CSV permanece disponível. Veja [o passo a passo do UTC](integracoes/UTC-VMIX.md).
 
 ## Dados e backup
 
@@ -97,7 +99,7 @@ Para restaurar: pare o servidor, preserve uma cópia da pasta `data` atual, subs
 ## Próximas etapas propostas
 
 - Ensaio com um espelho real, usando a movimentação de pautas durante a leitura.
-- Ensaiar a integração Google Sheets com a planilha real e o vMix.
+- Ensaiar a fonte JSON com o UTC/vMix e os títulos reais da emissora.
 - Templates de GC por programa e campos exigidos por cada template.
 - Regras de equipe por programa e edição durante o ao vivo.
 - Empacotamento Windows sem dependência de uma instalação separada de Python, após validar o piloto.

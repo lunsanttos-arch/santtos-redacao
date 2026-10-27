@@ -46,7 +46,6 @@ def initialize():
         CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT, edition_id TEXT NOT NULL REFERENCES editions(id), revision INTEGER NOT NULL, user_id TEXT NOT NULL, user_name TEXT NOT NULL, action TEXT NOT NULL, stamp REAL NOT NULL, payload TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS desktop_jobs(token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL, payload TEXT NOT NULL, claimed INTEGER NOT NULL DEFAULT 0, result TEXT);
         CREATE TABLE IF NOT EXISTS templates(id TEXT PRIMARY KEY, program_id TEXT NOT NULL REFERENCES programs(id), name TEXT NOT NULL, payload TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0, UNIQUE(program_id,name));
-        CREATE TABLE IF NOT EXISTS sheets(program_id TEXT PRIMARY KEY REFERENCES programs(id), url TEXT NOT NULL, token TEXT NOT NULL, tab TEXT NOT NULL, auto INTEGER NOT NULL DEFAULT 0, edition_id TEXT, generation INTEGER NOT NULL DEFAULT 0, sent_key TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'Não enviado', last_time REAL, retry_at REAL NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS story_carryovers(source_edition TEXT NOT NULL, source_story TEXT NOT NULL, target_edition TEXT NOT NULL, target_story TEXT NOT NULL, PRIMARY KEY(source_edition,source_story));
         CREATE TABLE IF NOT EXISTS login_attempts(ip TEXT PRIMARY KEY, attempts INTEGER NOT NULL, until REAL NOT NULL);
         ''')
@@ -210,9 +209,6 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/api/events' and not mutate: return self.events()
             if not path.startswith('/api/'):
                 require(not mutate,405,'Método inválido.')
-                if path in ['/sheets-help','/sheets-script']:
-                    name='GOOGLE-SHEETS.txt' if path=='/sheets-help' else 'SanttosSheets.gs'
-                    return self.reply(200,(ROOT/'integracoes'/name).read_bytes(),'text/plain; charset=utf-8')
                 name={'/':'index.html','/tp':'tp.html','/app.js':'app.js','/tp.js':'tp.js','/style.css':'style.css','/workflow.js':'workflow.js'}.get(path)
                 require(name is not None,404,'Página não encontrada.')
                 mime='text/html; charset=utf-8' if name.endswith('html') else ('text/css; charset=utf-8' if name.endswith('css') else 'text/javascript; charset=utf-8')
@@ -323,7 +319,7 @@ class Handler(BaseHTTPRequestHandler):
             return {'ok':True},None
         if path=='/api/utc/feed':
             require(not mutate,405,'Método inválido.')
-            result=utc_feed.feed(c,q.get('token',[''])[0])
+            result=utc_feed.feed(c,q.get('token',[''])[0],q.get('layout',['three'])[0])
             require(result is not None,404,'Fonte UTC indisponível.')
             return result,None
         user=self.current_user(c)
@@ -394,27 +390,6 @@ class Handler(BaseHTTPRequestHandler):
             ident=b.get('id') or uid()
             c.execute('INSERT INTO programs VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, approval=excluded.approval',(ident,name,int(bool(b.get('approval',False)))))
             return {'id':ident},None
-        if path=='/api/sheets':
-            require(user['role'] in LEAD,403,'Somente produção, edição e direção configuram GCs.')
-            pid=b.get('program_id') if mutate else q.get('program_id',[''])[0]
-            require(c.execute('SELECT id FROM programs WHERE id=?',(pid,)).fetchone(),404,'Programa não encontrado.')
-            cfg=c.execute('SELECT * FROM sheets WHERE program_id=?',(pid,)).fetchone()
-            if not mutate:
-                return ({k:cfg[k] for k in ['url','tab','auto','edition_id','state','last_time']}|{'has_token':bool(cfg['token'])}) if cfg else {},None
-            if b.get('action')=='publish':
-                require(cfg,400,'Configure a integração primeiro.')
-                row=c.execute('SELECT id FROM editions WHERE id=? AND program_id=?',(b.get('edition_id'),pid)).fetchone()
-                require(row,400,'Escolha uma edição deste programa.')
-                c.execute("UPDATE sheets SET edition_id=?,generation=generation+1,state='Pendente',retry_at=0 WHERE program_id=?",(row['id'],pid))
-                return {'ok':True},None
-            from sheets_sync import valid_url
-            url=clean(b.get('url',''),1000).strip();require(valid_url(url),400,'Use a URL /exec do aplicativo da Web no Google Apps Script.')
-            token=clean(b.get('token',''),256).strip() or (cfg['token'] if cfg else '')
-            require(len(token)>=24,400,'A chave deve ter pelo menos 24 caracteres.')
-            tab=clean(b.get('tab',''),100).strip();require(tab,400,'Informe a aba de destino.')
-            require(not c.execute('SELECT program_id FROM sheets WHERE url=? AND tab=? AND program_id<>?',(url,tab,pid)).fetchone(),409,'Esta aba já está configurada para outro programa.')
-            c.execute("INSERT INTO sheets(program_id,url,token,tab,auto) VALUES(?,?,?,?,?) ON CONFLICT(program_id) DO UPDATE SET url=excluded.url,token=excluded.token,tab=excluded.tab,auto=excluded.auto,generation=sheets.generation+1,state='Não enviado',edition_id=NULL,retry_at=0",(pid,url,token,tab,int(bool(b.get('auto',False)))))
-            return {'ok':True},None
         if path=='/api/templates' and mutate:
             require(user['role'] in LEAD,403,'Somente produção, edição e direção gerenciam modelos.')
             if b.get('action')=='delete':
@@ -587,8 +562,6 @@ def main():
     parser=argparse.ArgumentParser();parser.add_argument('--host',default='0.0.0.0');parser.add_argument('--port',type=int,default=8790);parser.add_argument('--open',action='store_true')
     args=parser.parse_args();initialize()
     print(f'Santtos Redação 0.2.0\nAbra http://localhost:{args.port} neste computador para criar o administrador.\nNa rede: http://IP-DESTE-PC:{args.port}\nDados: {DATA}\nCtrl+C encerra o servidor.',flush=True)
-    from sheets_sync import start_worker
-    start_worker(connection)
     httpd=ThreadingHTTPServer((args.host,args.port),Handler)
     if args.open:
         import threading, webbrowser
