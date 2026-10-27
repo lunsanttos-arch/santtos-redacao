@@ -70,15 +70,22 @@ Com o Santtos aberto, execute **PREENCHER-PAUTAS-TESTE.bat** na pasta do sistema
 
 O gerador cria um novo programa TESTE — DEMONSTRAÇÃO a cada execução, uma edição Ensaio com 8 pautas e 3 blocos e uma cópia de esporte no dia seguinte. Inclui roteiro, TP, GCs, pautas fixas, intervalo sem exigência de vídeo/TP, edição em andamento e um roteiro alterado para exercitar a conferência. As pautas são atribuídas ao primeiro repórter já cadastrado, quando existir; caso contrário, à conta que executou o gerador. Nenhuma conta é criada.
 
-O programa de teste tem previsão de 10 minutos. Os relógios não são iniciados, os dados reais não são alterados e nenhum GC é enviado automaticamente. Para testar o UTC/vMix, ative a fonte JSON da edição Ensaio na data escolhida. Ela possui seis GCs elegíveis; a edição do dia seguinte contém apenas ESPORTE. Os arquivos de vídeo não são copiados nem gerados. Se usar DTV em outro PC, o caminho do vídeo precisa ser compartilhado e acessível também nele.
+O programa de teste tem previsão de 10 minutos. Os relógios não são iniciados, os dados reais não são alterados e nenhum GC é enviado automaticamente. Para testar o UTC/vMix, envie a edição Ensaio da data escolhida para a fonte JSON do programa. Ela possui seis GCs elegíveis; a edição do dia seguinte contém apenas ESPORTE. Os arquivos de vídeo não são copiados nem gerados. Se usar DTV em outro PC, o caminho do vídeo precisa ser compartilhado e acessível também nele.
 
 Também pode executar `python preencher_testes.py --server http://localhost:8790`. Para escolher a data, acrescente `--day AAAA-MM-DD`. Se ocorrer falha de conexão no meio da criação, os exemplos já criados permanecem no programa TESTE; repetir o gerador cria outro programa separado, sem apagar ou substituir o anterior.
 
-## UTC vMix — JSON Data
+## UTC vMix — URL fixa por programa
 
-Abra uma edição e clique em **UTC vMix · JSON** como administrador, diretor ou
-produtor. Ative a fonte e copie a URL para o UTC de 23/03/2023: JSONPath
-`$.rows[*]`, Group By `1`, colunas `titulo`, `texto_secundario` e
-`texto_principal`, nesta ordem, separados por | em cada linha. Para templates com dois campos, o diálogo oferece uma URL própria que mantém o título como identificação na lista e envia secundário/principal. Confira a quantidade de GCs e as exclusões antes de copiar a URL. A fonte acompanha os GCs salvos da edição e
-respeita aprovação e pautas derrubadas/adiadas. A chave de leitura pode ser
-renovada ou desativada. Veja [a configuração completa](integracoes/UTC-VMIX.md).
+Cada programa possui uma URL fixa. Configure a fonte no UTC uma única vez.
+No Santtos, abra **UTC vMix · JSON**, escolha a edição desejada e clique em
+**Usar esta edição no UTC**. Trocar a edição troca os GCs e mantém a URL.
+Apenas consultar ou criar uma edição não muda a publicação atual.
+
+Use JSONPath `$.rows[*]`, Group By `1`. A URL padrão envia título, secundário e
+principal; a opção de dois campos mantém o título na lista e envia os dois textos.
+Na fonte JSON Data, **Title Mapping deve ficar vazio**; mapeie os campos somente
+na lista de GCs. A fonte informa a edição ativa, a quantidade de GCs e as exclusões.
+
+URLs antigas já cadastradas continuam funcionando como atalhos para a fonte do
+programa. Renovar a chave invalida as URLs anteriores; use apenas quando necessário.
+Veja [a configuração completa](integracoes/UTC-VMIX.md).

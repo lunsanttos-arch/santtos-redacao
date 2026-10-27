@@ -180,3 +180,28 @@ Windows UTC e o vMix da emissora não foram executados neste ambiente.
 Para repetir: python tests/test_server.py, python tests/test_workflow.py,
 python tests/test_desktop.py, python tests/test_demo.py, node tests/test_tp.cjs,
 node tests/test_tp_presenter.cjs e node tests/test_tp_status.cjs.
+
+## URL fixa por programa — 27/10/2026
+
+Cada programa passa a ter uma chave e uma edição selecionada para o UTC. A ação
+Usar esta edição no UTC troca o conteúdo servido sem mudar nenhuma das duas URLs
+(layout padrão e dois campos). Abrir/criar outra edição não troca a fonte. A
+seleção é explícita no Santtos, sem troca automática pela data do computador.
+
+A migração preserva todas as URLs antigas como atalhos do respectivo programa.
+A fonte criada mais recentemente fornece a chave principal e a edição inicial.
+Inicializações repetidas não alteram a escolha atual. Desativar/reativar preserva
+a URL; renovar chave revoga a principal e os atalhos, sem ressuscitá-los ao reiniciar.
+
+Aprovados: 57 testes HTTP/SQLite, 6 workflow, 5 desktop e 3 demonstração (71 testes
+Python), 17 cenários JavaScript e sintaxe/compilação dos arquivos alterados. Novos
+contratos verificam mesma URL em datas distintas, persistência após reinicialização,
+consulta sem troca da edição, isolamento de programas, programa sem edição,
+permissões de publicação, migração de várias URLs antigas e revogação completa.
+
+Em Chromium real: publicar edição com 12 GCs, selecionar edição de outra data,
+verificar a mudança de conteúdo e a igualdade exata das URLs nos dois layouts,
+consultar novamente a edição anterior e confirmar que a fonte não muda. Sem erros
+JavaScript; layout conferido em 1280px e 390px. UTC/vMix Windows reais não foram
+executados. As instruções agora destacam que Title Mapping na própria fonte
+JSON Data deve ficar vazio; somente a lista de GCs deve enviar os campos ao vMix.

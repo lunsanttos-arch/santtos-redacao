@@ -329,12 +329,19 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/utc/config':
             require(user['role'] in ['admin','diretor','produtor'],403,'Somente direção, administração e produção configuram o UTC.')
             ident=b.get('edition_id') if mutate else q.get('edition_id',[''])[0]
-            require(c.execute('SELECT id FROM editions WHERE id=?',(ident,)).fetchone(),404,'Edição não encontrada.')
+            pid=b.get('program_id') if mutate else q.get('program_id',[''])[0]
+            if ident:
+                edition=c.execute('SELECT program_id FROM editions WHERE id=?',(ident,)).fetchone()
+                require(edition,404,'Edição não encontrada.')
+                require(not pid or pid==edition['program_id'],400,'A edição não pertence a este programa.')
+                pid=edition['program_id']
+            require(c.execute('SELECT id FROM programs WHERE id=?',(pid,)).fetchone(),404,'Programa não encontrado.')
             if mutate:
                 operation=b.get('operation')
-                require(operation in ['enable','rotate','disable'],400,'Operação UTC inválida.')
-                utc_feed.configure(c,ident,operation)
-            return utc_feed.configuration(c,ident),None
+                require(operation in ['enable','rotate','disable','publish'],400,'Operação UTC inválida.')
+                require(operation!='publish' or ident,400,'Escolha a edição para o UTC.')
+                utc_feed.configure(c,pid,operation,ident or None)
+            return utc_feed.configuration(c,pid),None
         if path=='/api/logout' and mutate:
             jar=cookies.SimpleCookie(self.headers.get('Cookie',''))
             c.execute('DELETE FROM sessions WHERE token=?',(jar['santtos_session'].value,))

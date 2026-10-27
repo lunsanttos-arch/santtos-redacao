@@ -5,10 +5,14 @@
    em **UTC vMix · JSON**. Confira **programa, data e quantidade de GCs**.
 3. Abra **Conferir GCs enviados** para ver todos os textos. **Pautas fora da fonte**
    explica cada exclusão. Use **Conferir novamente** depois de salvar alterações.
-4. Ative a fonte. Para um template com três campos, copie a URL padrão.
+4. Escolha a edição e clique em **Usar esta edição no UTC**. A URL é fixa para
+   o programa: configure no UTC uma única vez. Para um template com três campos,
+   copie a URL padrão. Nos próximos dias, use o seletor do Santtos para trocar a
+   edição que alimenta a fonte, sem trocar a URL no UTC.
 5. No UTC, use JSON Data com a URL, JSONPath **`$.rows[*]`**, Group By **`1`**.
    Na lista, marque **Table**, Data Source **JSON Data**, Property **Data**.
-6. Crie três linhas de **Title Mapping**, na ordem: campo de título, campo de
+6. Nas propriedades do widget **JSON Data**, deixe **Title Mapping vazio**.
+   Nas propriedades da **lista de GCs**, crie três linhas de **Title Mapping**, na ordem: campo de título, campo de
    secundário, campo de principal. Os nomes dos campos dependem do template.
 
 **Show Rows** deve exibir uma linha por GC, neste formato:
@@ -50,12 +54,14 @@ o template do vMix precisa ter esse terceiro campo; use a fonte padrão.
 Compare a quantidade em **Conferir GCs enviados** com **Loaded N row(s)** no UTC.
 Todos os GCs elegíveis da edição são enviados; não há limite de um GC.
 Cada pauta tem um conjunto de título, secundário e principal.
+A URL não seleciona o dia automaticamente: a edição ativa é a escolhida no Santtos.
+Criar ou consultar uma edição não muda a fonte; clique em **Usar esta edição no UTC**.
 
-- Confirme programa/data/edição da fonte. Abrir outra edição no Santtos não troca
-  a URL já cadastrada no UTC. Copie a fonte da edição desejada novamente.
+- Confirme programa/data/edição da fonte no Santtos. Escolha a edição desejada e
+  clique em **Usar esta edição no UTC**. A URL permanece idêntica.
 - Na demonstração, a edição Ensaio da data inicial tem **seis GCs**. O intervalo
   não tem GC; a pauta de esporte foi adiada. A edição do dia seguinte contém
-  **somente ESPORTE**. São fontes diferentes, com quantidades diferentes.
+  **somente ESPORTE**. São edições diferentes, com quantidades diferentes, que podem alimentar a mesma URL fixa do programa.
 - Confira as exclusões: derrubada, próximo dia, aprovação pendente ou GC vazio.
   Pendências de vídeo, roteiro e TP não excluem um GC preenchido.
 - Salve os textos, volte a `$.rows[*]` e Group By `1` e atualize a fonte no UTC.
@@ -67,7 +73,9 @@ Abra o Santtos pelo IP/nome do servidor acessível pelo computador do UTC antes
 de copiar a URL. `localhost` só serve quando UTC e Santtos estão no mesmo PC.
 A porta padrão é 8790; a rede e o firewall precisam permitir acesso a ela.
 
-A leitura acompanha os GCs salvos, na ordem do espelho, sem publicação extra.
+A leitura acompanha os GCs salvos da edição enviada ao UTC, na ordem do espelho.
+Escolher uma nova edição altera a fonte do programa mantendo a mesma chave.
+Uma fonte ativa sem edição retorna uma lista vazia. Renomear o programa não muda a URL.
 Não muda revisão, situação, cronômetro, TP ou No ar. Fonte vazia: `{"rows":[]}`.
 Configure a atualização periódica no UTC e ensaie remoção de linhas e fonte vazia
 antes de operar ao vivo. A versão de 2023 pode manter dados em cache após erro de
@@ -80,7 +88,14 @@ são preservados; a proteção contra fórmulas continua exclusiva do CSV.
 
 A URL contém chave de leitura somente dos GCs. **Renovar chave** invalida a antiga;
 atualize todas as fontes no UTC. **Desativar fonte** revoga a leitura. Não divulgue
-a URL fora da operação. As chaves persistem no banco e acompanham o backup.
+a URL fora da operação. As chaves e a edição selecionada persistem no banco e acompanham o backup.
+Desativar e reativar mantém a URL; apenas **Renovar chave** troca o endereço.
+
+Na atualização das fontes antigas por edição, todas as URLs antigas do mesmo
+programa continuam como atalhos para a fonte fixa desse programa. A edição
+inicial é a da fonte criada mais recentemente. Confira a edição no Santtos e
+altere-a se necessário. Não é preciso reconfigurar o UTC. Renovar a chave revoga
+também esses atalhos antigos; a migração não os recria na próxima inicialização.
 
 Google Sheets e Apps Script foram removidos; o CSV permanece disponível.
 

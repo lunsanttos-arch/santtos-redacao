@@ -191,7 +191,7 @@ def main():
         print('Teste o espelho, os 3 blocos, o TP, as etapas de edição, as pendências e o aviso de roteiro alterado.')
         print('A pauta de esporte foi copiada para o dia seguinte; os relógios não foram iniciados.')
         print('Para DTV em outro computador, use caminhos de rede compartilhados acessíveis também naquele PC.')
-        print('Abra UTC vMix · JSON na edição Ensaio desta data: há 6 GCs elegíveis. A edição do dia seguinte tem somente ESPORTE.')
+        print('Abra UTC vMix · JSON e use a edição Ensaio desta data na fonte fixa do programa: há 6 GCs elegíveis. A edição do dia seguinte tem somente ESPORTE.')
     finally:
         client.call('logout', {})
 

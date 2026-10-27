@@ -7,21 +7,38 @@ FIELDS = ('gc_title', 'gc_secondary', 'gc_main')
 
 
 def initialize(c):
+    # Keep old edition tokens as aliases so already configured UTCs keep working.
     c.execute('''CREATE TABLE IF NOT EXISTS utc_feeds(
-        edition_id TEXT PRIMARY KEY REFERENCES editions(id),
-        token TEXT UNIQUE NOT NULL
+        edition_id TEXT PRIMARY KEY REFERENCES editions(id), token TEXT UNIQUE NOT NULL
     )''')
+    c.execute('''CREATE TABLE IF NOT EXISTS utc_program_feeds(
+        program_id TEXT PRIMARY KEY REFERENCES programs(id),
+        token TEXT UNIQUE NOT NULL,
+        edition_id TEXT REFERENCES editions(id),
+        enabled INTEGER NOT NULL DEFAULT 1
+    )''')
+    legacy = c.execute('''SELECT e.program_id,u.edition_id,u.token
+        FROM utc_feeds u JOIN editions e ON e.id=u.edition_id ORDER BY u.rowid DESC''').fetchall()
+    for row in legacy:
+        c.execute('INSERT OR IGNORE INTO utc_program_feeds VALUES(?,?,?,1)',
+                  (row['program_id'], row['token'], row['edition_id']))
 
 
-def configure(c, edition_id, operation):
+def configure(c, program_id, operation, edition_id=None):
+    cfg = c.execute('SELECT * FROM utc_program_feeds WHERE program_id=?', (program_id,)).fetchone()
     if operation == 'disable':
-        c.execute('DELETE FROM utc_feeds WHERE edition_id=?', (edition_id,))
-    elif operation in ('enable', 'rotate'):
-        existing = c.execute('SELECT token FROM utc_feeds WHERE edition_id=?',
-                             (edition_id,)).fetchone()
-        if operation == 'rotate' or existing is None:
-            c.execute('INSERT OR REPLACE INTO utc_feeds VALUES(?,?)',
-                      (edition_id, secrets.token_hex(32)))
+        c.execute('UPDATE utc_program_feeds SET enabled=0 WHERE program_id=?', (program_id,))
+        return
+    if cfg is None:
+        c.execute('INSERT INTO utc_program_feeds VALUES(?,?,?,1)',
+                  (program_id, secrets.token_hex(32), edition_id))
+    elif operation == 'rotate':
+        c.execute('UPDATE utc_program_feeds SET token=? WHERE program_id=?', (secrets.token_hex(32), program_id))
+    elif operation in ('enable', 'publish'):
+        c.execute('''UPDATE utc_program_feeds SET enabled=1,
+            edition_id=COALESCE(?,edition_id) WHERE program_id=?''', (edition_id, program_id))
+    if operation == 'rotate':
+        c.execute('DELETE FROM utc_feeds WHERE edition_id IN (SELECT id FROM editions WHERE program_id=?)', (program_id,))
 
 
 def entries(payload, approval=False):
@@ -59,25 +76,30 @@ def rows(payload, approval=False, layout='three'):
     return result
 
 
-def configuration(c, edition_id):
-    cfg = c.execute('SELECT token FROM utc_feeds WHERE edition_id=?', (edition_id,)).fetchone()
-    edition = c.execute('''SELECT e.day,e.label,e.payload,p.name,p.approval
-        FROM editions e JOIN programs p ON p.id=e.program_id WHERE e.id=?''', (edition_id,)).fetchone()
-    included, excluded = entries(json.loads(edition['payload']), bool(edition['approval']))
+def configuration(c, program_id):
+    cfg = c.execute('SELECT * FROM utc_program_feeds WHERE program_id=?', (program_id,)).fetchone()
+    program = c.execute('SELECT id,name,approval FROM programs WHERE id=?', (program_id,)).fetchone()
+    edition = c.execute('SELECT id,day,label,payload FROM editions WHERE id=? AND program_id=?',
+                        (cfg['edition_id'], program_id)).fetchone() if cfg else None
+    included, excluded = entries(json.loads(edition['payload']), bool(program['approval'])) if edition else ([], [])
     path = '/api/utc/feed?token=' + cfg['token'] if cfg else None
-    return {'enabled': cfg is not None, 'path': path,
+    return {'enabled': bool(cfg and cfg['enabled']), 'path': path,
             'two_field_path': path + '&layout=two' if path else None,
             'json_path': '$.rows[*]', 'group_by': 1, 'columns': list(COLUMNS),
-            'edition': {'day': edition['day'], 'label': edition['label'], 'program': edition['name']},
+            'program': {'id': program['id'], 'name': program['name']},
+            'edition': {'id': edition['id'], 'day': edition['day'], 'label': edition['label'], 'program': program['name']} if edition else None,
+            'editions': [dict(row) for row in c.execute('SELECT id,day,label FROM editions WHERE program_id=? ORDER BY day DESC,label', (program_id,))],
             'row_count': len(included), 'preview': included, 'excluded': excluded}
 
 
 def feed(c, token, layout='three'):
     if not isinstance(token, str) or len(token) != 64 or layout not in ('three', 'two'):
         return None
-    row = c.execute('''SELECT e.payload,p.approval
-        FROM utc_feeds u JOIN editions e ON e.id=u.edition_id
-        JOIN programs p ON p.id=e.program_id WHERE u.token=?''', (token,)).fetchone()
-    if row is None:
+    cfg = c.execute('''SELECT u.edition_id,p.approval FROM utc_program_feeds u
+        JOIN programs p ON p.id=u.program_id WHERE u.enabled=1 AND
+        (u.token=? OR u.program_id IN (SELECT e.program_id FROM utc_feeds old
+            JOIN editions e ON e.id=old.edition_id WHERE old.token=?))''', (token, token)).fetchone()
+    if cfg is None:
         return None
-    return {'rows': rows(json.loads(row['payload']), bool(row['approval']), layout)}
+    edition = c.execute('SELECT payload FROM editions WHERE id=?', (cfg['edition_id'],)).fetchone()
+    return {'rows': rows(json.loads(edition['payload']), bool(cfg['approval']), layout) if edition else []}

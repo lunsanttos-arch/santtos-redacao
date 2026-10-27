@@ -40,11 +40,12 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(after['revision'], before['revision'])
         self.assertEqual(len(self.admin.call('state')['users']), len(state['users']))
         with server.connection() as connection:
-            self.assertEqual(connection.execute('SELECT count(*) FROM utc_feeds').fetchone()[0], 0)
+            self.assertEqual(connection.execute('SELECT count(*) FROM utc_program_feeds').fetchone()[0], 0)
         today_feed=self.admin.call('utc/config', {'edition_id':result['edition_id'],'operation':'enable'})
         tomorrow_feed=self.admin.call('utc/config', {'edition_id':tomorrow['id'],'operation':'enable'})
         self.assertEqual(today_feed['row_count'],6)
         self.assertEqual(tomorrow_feed['row_count'],1)
+        self.assertEqual(today_feed['path'],tomorrow_feed['path'])
         self.assertEqual(tomorrow_feed['preview'][0]['titulo'],'ESPORTE')
         self.assertIn('GC não preenchido',[item['reason'] for item in today_feed['excluded']])
 

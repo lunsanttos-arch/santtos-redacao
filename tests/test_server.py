@@ -600,7 +600,7 @@ class Contracts(unittest.TestCase):
         self.write('edit',story_id=sid,story={'approved':True})
         self.assertEqual(call(public,path)[1]['rows'][0].split('|')[2],'Pendente')
         other=call(self.admin,'editions',{'program_id':program,'day':'2026-10-28','label':'UTC'})[1]['id']
-        self.assertFalse(call(self.admin,'utc/config?edition_id='+other)[1]['enabled'])
+        self.assertEqual(call(self.admin,'utc/config?edition_id='+other)[1]['edition']['id'],self.edition)
         self.assertEqual(call(public,path)[1]['rows'][0].split('|')[2],'Pendente')
 
     def test_54_utc_all_stories_and_two_field_list_tags(self):
@@ -629,6 +629,71 @@ class Contracts(unittest.TestCase):
         self.assertEqual(cfg['row_count'],14)
         self.assertEqual(cfg['excluded'][0]['reason'],'Pauta derrubada')
         self.assertEqual(call(client(),path+'&layout=bad')[0],404)
+
+    def test_55_utc_program_url_is_fixed_across_dates(self):
+        self.add(gc_title='Hoje',gc_main='GC de hoje')
+        _,cfg=call(self.admin,'utc/config',{'program_id':self.program,'edition_id':self.edition,'operation':'publish'})
+        path=cfg['two_field_path'].removeprefix('/api/')
+        tomorrow=call(self.admin,'editions',{'program_id':self.program,'day':'2026-09-22','label':'Amanhã UTC'})[1]['id']
+        call(self.admin,'edition',{'id':tomorrow,'revision':0,'action':'add','story':{'title':'Amanhã','gc_title':'Amanhã','gc_main':'GC de amanhã'}})
+        # Browsing/creating another edition never changes the published source.
+        self.assertEqual(call(self.admin,'utc/config?edition_id='+tomorrow)[1]['path'],cfg['path'])
+        self.assertIn('GC de hoje',call(client(),path)[1]['rows'][0])
+        code,next_cfg=call(self.produtor,'utc/config',{'program_id':self.program,'edition_id':tomorrow,'operation':'publish'})
+        self.assertEqual(code,200)
+        self.assertEqual(next_cfg['path'],cfg['path'])
+        self.assertEqual(next_cfg['two_field_path'],cfg['two_field_path'])
+        self.assertEqual(next_cfg['edition']['id'],tomorrow)
+        self.assertEqual(call(client(),path)[1]['rows'],['~Amanhã|GC de amanhã'])
+        server.initialize()
+        self.assertEqual(call(self.admin,'utc/config?program_id='+self.program)[1]['path'],cfg['path'])
+        call(self.admin,'utc/config',{'program_id':self.program,'operation':'disable'})
+        self.assertEqual(call(client(),path)[0],404)
+        enabled=call(self.admin,'utc/config',{'program_id':self.program,'operation':'enable'})[1]
+        self.assertEqual(enabled['path'],cfg['path'])
+        self.assertEqual(call(client(),path)[0],200)
+
+    def test_56_utc_legacy_urls_migrate_as_program_aliases(self):
+        program=call(self.admin,'programs',{'name':'Migração UTC'})[1]['id']
+        ids=[]
+        for day in ['2026-09-20','2026-09-21']:
+            eid=call(self.admin,'editions',{'program_id':program,'day':day,'label':'Migração'})[1]['id'];ids.append(eid)
+            call(self.admin,'edition',{'id':eid,'revision':0,'action':'add','story':{'title':day,'gc_main':day}})
+        tokens=[server.secrets.token_hex(32),server.secrets.token_hex(32)]
+        with server.connection() as c:
+            for eid,token in zip(ids,tokens):c.execute('INSERT INTO utc_feeds VALUES(?,?)',(eid,token))
+        server.initialize()
+        config=call(self.admin,'utc/config?program_id='+program)[1]
+        self.assertTrue(config['path'].endswith(tokens[-1]))
+        self.assertEqual(config['edition']['id'],ids[-1])
+        for token in tokens:self.assertEqual(call(client(),'utc/feed?token='+token)[1],{'rows':['||2026-09-21']})
+        next_cfg=call(self.admin,'utc/config',{'program_id':program,'edition_id':ids[0],'operation':'publish'})[1]
+        self.assertEqual(config['path'],next_cfg['path'])
+        server.initialize()  # Repeated migration must not reset the selection.
+        for token in tokens:self.assertEqual(call(client(),'utc/feed?token='+token)[1],{'rows':['||2026-09-20']})
+        call(self.admin,'utc/config',{'program_id':program,'operation':'disable'})
+        for token in tokens:self.assertEqual(call(client(),'utc/feed?token='+token)[0],404)
+        call(self.admin,'utc/config',{'program_id':program,'operation':'enable'})
+        rotated=call(self.admin,'utc/config',{'program_id':program,'operation':'rotate'})[1]
+        server.initialize()
+        for token in tokens:self.assertEqual(call(client(),'utc/feed?token='+token)[0],404)
+        self.assertEqual(call(client(),rotated['path'].removeprefix('/api/'))[1],{'rows':['||2026-09-20']})
+
+    def test_57_utc_program_isolation_and_no_edition(self):
+        program=call(self.admin,'programs',{'name':'Programa sem edição'})[1]['id']
+        cfg=call(self.admin,'utc/config?program_id='+program)[1]
+        self.assertIsNone(cfg['edition']);self.assertEqual(cfg['editions'],[])
+        code,cfg=call(self.admin,'utc/config',{'program_id':program,'operation':'enable'})
+        self.assertEqual(code,200)
+        path=cfg['path'].removeprefix('/api/')
+        self.assertEqual(call(client(),path)[1],{'rows':[]})
+        self.assertEqual(call(self.admin,'utc/config',{'program_id':program,'edition_id':self.edition,'operation':'publish'})[0],400)
+        self.assertEqual(call(self.admin,'utc/config',{'program_id':program,'operation':'publish'})[0],400)
+        for actor in [self.reporter1,self.editor,self.dtv]:
+            self.assertEqual(call(actor,'utc/config',{'program_id':program,'edition_id':self.edition,'operation':'publish'})[0],403)
+            self.assertEqual(call(actor,'utc/config?program_id='+program)[0],403)
+        self.assertEqual(call(self.admin,'utc/config',{'program_id':'missing','operation':'enable'})[0],404)
+        self.assertEqual(call(client(),path)[1],{'rows':[]})
 
 if __name__=='__main__':
     try: unittest.main(verbosity=2)
