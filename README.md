@@ -75,3 +75,12 @@ O gerador cria um novo programa TESTE — DEMONSTRAÇÃO a cada execução, uma 
 O programa de teste tem previsão de 10 minutos. Os relógios não são iniciados, os dados reais não são alterados e nenhum GC é enviado automaticamente. Para testar Google Sheets/vMix, configure uma aba separada de TESTE no novo programa antes de publicar; não use a aba de um programa real. Os arquivos de vídeo não são copiados nem gerados. Se usar DTV em outro PC, o caminho do vídeo precisa ser compartilhado e acessível também nele.
 
 Também pode executar `python preencher_testes.py --server http://localhost:8790`. Para escolher a data, acrescente `--day AAAA-MM-DD`. Se ocorrer falha de conexão no meio da criação, os exemplos já criados permanecem no programa TESTE; repetir o gerador cria outro programa separado, sem apagar ou substituir o anterior.
+
+## UTC vMix — JSON Data
+
+Abra uma edição e clique em **UTC vMix · JSON** como administrador, diretor ou
+produtor. Ative a fonte e copie a URL para o UTC de 23/03/2023: JSONPath
+`$.rows[*]`, Group By `1`, colunas `titulo`, `texto_secundario` e
+`texto_principal`, nesta ordem. A fonte acompanha os GCs salvos da edição e
+respeita aprovação e pautas derrubadas/adiadas. A chave de leitura pode ser
+renovada ou desativada. Veja [a configuração completa](integracoes/UTC-VMIX.md).

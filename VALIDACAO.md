@@ -121,3 +121,30 @@ Para repetir as verificações novas: `python tests/test_workflow.py` e `node te
 `python tests/test_demo.py`: 3 testes aprovados contra HTTP/SQLite reais em banco temporário. Verificados: 8 pautas, 3 blocos, cópia no próximo dia, etapa Editando, alerta de alteração, pendências, relógio parado, atribuição ao repórter existente e entrega de vídeo opcional. Repetir o gerador cria programas separados. A edição real usada como sentinela manteve conteúdo e revisão; não foram criados usuários nem configuração/envio de Google Sheets. O perfil repórter é recusado antes de criar dados, e URLs com credenciais ou caminhos adicionais são rejeitadas.
 
 O atalho BAT ainda exige ensaio no Windows; a lógica Python e as chamadas HTTP foram executadas no ambiente Linux.
+
+## UTC vMix JSON Data — 27/10/2026
+
+Integração reconstruída a partir da main: utc_feed.py não estava no repositório.
+O workspace local não ficou disponível para verificar arquivos não publicados.
+
+Validação executada em GitHub Actions, workflow Checks:
+73 testes Python (53 HTTP/SQLite, 6 workflow, 6 Sheets, 5 desktop, 3 demonstração),
+18 cenários JavaScript existentes e sintaxe de app.js, tp.js e workflow.js:
+todos aprovados. [Execução](https://github.com/lunsanttos-arch/santtos-redacao/actions/runs/40570873549).
+
+Os três contratos HTTP novos verificam fonte sem sessão com chave de leitura,
+restrição da configuração a admin/diretor/produtor, proteção contra escrita de
+outra origem, edição inexistente, operação inválida, chave persistente, renovação
+e revogação, ausência de vazamento de roteiro/notas, preservação de acentos,
+aspas e quebras de linha, ordem e atualização dos GCs, aprovação, exclusão de
+derrubadas/adiadas/GCs em branco, isolamento entre edições e leitura sem alterar
+a revisão. Resposta: rows com objetos de três campos, sem linha de cabeçalho.
+
+Foi executada também uma simulação do novo diálogo em V8, verificando
+configuração exibida, escape do nome da edição, cópia da URL e operações de
+renovação/desativação. Não é teste visual em navegador.
+
+O runner recebeu python3-tk para executar o contrato desktop existente; a
+seleção nativa do Windows continua simulada. O UTC/vMix real de 23/03/2023 não
+foi conectado. Deve-se ensaiar atualização periódica, mapeamento do template,
+remoção de linhas e fonte vazia no equipamento antes de operar ao vivo.
