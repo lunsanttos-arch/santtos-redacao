@@ -549,6 +549,75 @@ class Contracts(unittest.TestCase):
         self.assertEqual(call(self.editor,'edition',{'id':self.edition,'revision':revision,'action':'editing_ack','story_id':sid})[0],409)
         self.assertTrue(self.read()['workflow']['stories'][0]['editing_changed'])
 
+
+    def test_51_utc_feed_access_and_revocation(self):
+        public=client()
+        self.assertEqual(call(public,'utc/config?edition_id='+self.edition)[0],401)
+        for actor in [self.reporter1,self.editor,self.dtv]:
+            self.assertEqual(call(actor,'utc/config?edition_id='+self.edition)[0],403)
+            self.assertEqual(call(actor,'utc/config',{'edition_id':self.edition,'operation':'enable'})[0],403)
+        self.assertEqual(call(self.admin,'utc/config?edition_id='+self.edition)[1]['enabled'],False)
+        self.assertEqual(call(self.admin,'utc/config',{'edition_id':self.edition,'operation':'bad'})[0],400)
+        self.assertEqual(call(self.admin,'utc/config',{'edition_id':'missing','operation':'enable'})[0],404)
+        self.assertEqual(call(self.admin,'utc/config',{'edition_id':self.edition,'operation':'enable'},headers=False)[0],403)
+        _,config=call(self.produtor,'utc/config',{'edition_id':self.edition,'operation':'enable'})
+        self.assertEqual(config['json_path'],'$.rows[*]')
+        self.assertEqual(config['group_by'],1)
+        self.assertEqual(config['columns'],['titulo','texto_secundario','texto_principal'])
+        path=config['path'].removeprefix('/api/')
+        self.assertEqual(call(public,path),(200,{'rows':[]}))
+        self.assertEqual(call(public,'utc/feed')[0],404)
+        self.assertEqual(call(public,'utc/feed?token='+'a'*64)[0],404)
+        again=call(self.admin,'utc/config',{'edition_id':self.edition,'operation':'enable'})[1]
+        self.assertEqual(again['path'],config['path'])
+        server.initialize()
+        self.assertEqual(call(public,path)[0],200)
+        rotated=call(self.diretor,'utc/config',{'edition_id':self.edition,'operation':'rotate'})[1]
+        self.assertNotEqual(rotated['path'],config['path'])
+        self.assertEqual(call(public,path)[0],404)
+        self.assertEqual(call(public,rotated['path'].removeprefix('/api/'))[0],200)
+        call(self.admin,'utc/config',{'edition_id':self.edition,'operation':'disable'})
+        self.assertEqual(call(public,rotated['path'].removeprefix('/api/'))[0],404)
+
+    def test_52_utc_feed_live_order_text_and_privacy(self):
+        one=self.add(gc_title='=Título "ação"',gc_secondary='Secundário',gc_main='Principal\nLinha 2',notes='SEGREDO',script='ROTEIRO PRIVADO')
+        two=self.add(gc_title='Outro',gc_main='Texto')
+        self.add(gc_title='   ',gc_secondary='\n')
+        _,config=call(self.admin,'utc/config',{'edition_id':self.edition,'operation':'enable'})
+        path=config['path'].removeprefix('/api/')
+        public=client()
+        before=self.read()['revision']
+        rows=call(public,path)[1]['rows']
+        self.assertEqual(len(rows),2)
+        self.assertEqual(rows[0],{'titulo':'=Título "ação"','texto_secundario':'Secundário','texto_principal':'Principal\nLinha 2'})
+        self.assertEqual(list(rows[0]),['titulo','texto_secundario','texto_principal'])
+        self.assertNotIn('SEGREDO',json.dumps(rows))
+        self.assertNotIn('ROTEIRO PRIVADO',json.dumps(rows))
+        self.assertEqual(self.read()['revision'],before)
+        order=[s['id'] for s in self.read()['payload']['stories']]
+        self.write('reorder',order=[two,one,order[2]])
+        self.assertEqual(call(public,path)[1]['rows'][0]['titulo'],'Outro')
+        self.write('edit',story_id=two,story={'gc_main':'Atualizado'})
+        self.assertEqual(call(public,path)[1]['rows'][0]['texto_principal'],'Atualizado')
+        self.write('status',story_id=two,status='derrubada')
+        self.assertEqual(len(call(public,path)[1]['rows']),1)
+        self.write('status',story_id=one,status='proximo_dia')
+        self.assertEqual(call(public,path)[1],{'rows':[]})
+
+    def test_53_utc_feed_approval_and_edition_isolation(self):
+        program=call(self.admin,'programs',{'name':'UTC aprovação','approval':True})[1]['id']
+        self.edition=call(self.admin,'editions',{'program_id':program,'day':'2026-10-27','label':'UTC'})[1]['id']
+        sid=self.add(gc_main='Pendente')
+        _,config=call(self.admin,'utc/config',{'edition_id':self.edition,'operation':'enable'})
+        path=config['path'].removeprefix('/api/')
+        public=client()
+        self.assertEqual(call(public,path)[1],{'rows':[]})
+        self.write('edit',story_id=sid,story={'approved':True})
+        self.assertEqual(call(public,path)[1]['rows'][0]['texto_principal'],'Pendente')
+        other=call(self.admin,'editions',{'program_id':program,'day':'2026-10-28','label':'UTC'})[1]['id']
+        self.assertFalse(call(self.admin,'utc/config?edition_id='+other)[1]['enabled'])
+        self.assertEqual(call(public,path)[1]['rows'][0]['texto_principal'],'Pendente')
+
 if __name__=='__main__':
     try: unittest.main(verbosity=2)
     finally: httpd.shutdown();TMP.cleanup()

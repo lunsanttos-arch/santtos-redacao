@@ -11,6 +11,7 @@ import socket
 import sqlite3
 import time
 import workflow
+import utc_feed
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -49,6 +50,7 @@ def initialize():
         CREATE TABLE IF NOT EXISTS story_carryovers(source_edition TEXT NOT NULL, source_story TEXT NOT NULL, target_edition TEXT NOT NULL, target_story TEXT NOT NULL, PRIMARY KEY(source_edition,source_story));
         CREATE TABLE IF NOT EXISTS login_attempts(ip TEXT PRIMARY KEY, attempts INTEGER NOT NULL, until REAL NOT NULL);
         ''')
+        utc_feed.initialize(c)
 
 def uid(): return secrets.token_hex(12)
 def new_edition_payload(c,program_id,template_id=None,fallback=None):
@@ -172,6 +174,7 @@ def story_clean(b, old, user):
 class Handler(BaseHTTPRequestHandler):
     server_version = 'SanttosRedacao/0.1'
     def log_message(self, fmt, *args):
+        if urlparse(self.path).path == '/api/utc/feed': return
         if args and str(args[1] if len(args)>1 else '') not in ['200','304']: super().log_message(fmt,*args)
     def reply(self, status, data, mime='application/json; charset=utf-8', extra=None):
         raw = data if isinstance(data,bytes) else json.dumps(data,ensure_ascii=False).encode()
@@ -318,10 +321,24 @@ class Handler(BaseHTTPRequestHandler):
             if result['status']=='error': result['message']=clean(b.get('message','Falha no componente local.'),500)
             c.execute('UPDATE desktop_jobs SET result=? WHERE token=?',(json.dumps(result),token))
             return {'ok':True},None
+        if path=='/api/utc/feed':
+            require(not mutate,405,'Método inválido.')
+            result=utc_feed.feed(c,q.get('token',[''])[0])
+            require(result is not None,404,'Fonte UTC indisponível.')
+            return result,None
         user=self.current_user(c)
         require(user['role']!='dtv' or path in ['/api/state','/api/edition','/api/logout','/api/desktop/start','/api/desktop/result'],403,'DTV acessa somente os vídeos prontos e o TP.')
         require(not mutate or user['role']!='editor' or path in ['/api/logout','/api/desktop/start','/api/edition'],403,'O editor consulta o material e envia somente os vídeos finais.')
         require(not mutate or user['role']!='dtv' or path=='/api/logout' or (path=='/api/desktop/start' and b.get('mode') in ['reveal','screens','project']) or (path=='/api/edition' and b.get('action') in ['tp_onair','tp_finish']),403,'O perfil DTV tem acesso de consulta.')
+        if path=='/api/utc/config':
+            require(user['role'] in ['admin','diretor','produtor'],403,'Somente direção, administração e produção configuram o UTC.')
+            ident=b.get('edition_id') if mutate else q.get('edition_id',[''])[0]
+            require(c.execute('SELECT id FROM editions WHERE id=?',(ident,)).fetchone(),404,'Edição não encontrada.')
+            if mutate:
+                operation=b.get('operation')
+                require(operation in ['enable','rotate','disable'],400,'Operação UTC inválida.')
+                utc_feed.configure(c,ident,operation)
+            return utc_feed.configuration(c,ident),None
         if path=='/api/logout' and mutate:
             jar=cookies.SimpleCookie(self.headers.get('Cookie',''))
             c.execute('DELETE FROM sessions WHERE token=?',(jar['santtos_session'].value,))

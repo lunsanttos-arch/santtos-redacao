@@ -1,0 +1,26 @@
+name: Checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python contracts
+        run: |
+          python3 tests/test_server.py
+          python3 tests/test_workflow.py
+          python3 tests/test_sheets.py
+          python3 tests/test_desktop.py
+          python3 tests/test_demo.py
+      - name: JavaScript contracts
+        run: |
+          node --check static/app.js
+          node --check static/tp.js
+          node --check static/workflow.js
+          node tests/test_tp.cjs
+          node tests/test_tp_presenter.cjs
+          node tests/test_tp_status.cjs
+          node tests/test_sheets_script.cjs
