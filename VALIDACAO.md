@@ -115,3 +115,9 @@ Os testes de relógio usam instantes controlados e verificam tempos exatos de pa
 A seleção nativa do Windows foi simulada no teste de navegador. Monitores, equipamentos de TP, pastas de rede Windows e conexões reais de Google Sheets/vMix continuam exigindo ensaio na emissora.
 
 Para repetir as verificações novas: `python tests/test_workflow.py` e `node tests/test_tp_status.cjs`, além das suítes anteriores.
+
+## Gerador de pautas de demonstração — 27/10/2026
+
+`python tests/test_demo.py`: 3 testes aprovados contra HTTP/SQLite reais em banco temporário. Verificados: 8 pautas, 3 blocos, cópia no próximo dia, etapa Editando, alerta de alteração, pendências, relógio parado, atribuição ao repórter existente e entrega de vídeo opcional. Repetir o gerador cria programas separados. A edição real usada como sentinela manteve conteúdo e revisão; não foram criados usuários nem configuração/envio de Google Sheets. O perfil repórter é recusado antes de criar dados, e URLs com credenciais ou caminhos adicionais são rejeitadas.
+
+O atalho BAT ainda exige ensaio no Windows; a lógica Python e as chamadas HTTP foram executadas no ambiente Linux.

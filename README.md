@@ -65,3 +65,13 @@ Para o Google Sheets, siga [a configuração inicial](integracoes/GOOGLE-SHEETS.
 - Cronômetro persistente do programa, com pausa, retomada e previsão de atraso.
 
 A atualização preserva as pautas existentes e atribui Bloco 1 aos espelhos antigos. Consulte os fluxos e permissões em LEIA-ME.md.
+
+## Preencher pautas para testar
+
+Com o Santtos aberto, execute **PREENCHER-PAUTAS-TESTE.bat** na pasta do sistema. Informe o endereço do servidor e entre como administrador ou diretor. A senha é solicitada somente no terminal local e não é salva. Opcionalmente, informe uma pasta de materiais e um vídeo real; se deixar vazio, os exemplos ficam com pendências para o editor completar. Confirme digitando SIM.
+
+O gerador cria um novo programa TESTE — DEMONSTRAÇÃO a cada execução, uma edição Ensaio com 8 pautas e 3 blocos e uma cópia de esporte no dia seguinte. Inclui roteiro, TP, GCs, pautas fixas, intervalo sem exigência de vídeo/TP, edição em andamento e um roteiro alterado para exercitar a conferência. As pautas são atribuídas ao primeiro repórter já cadastrado, quando existir; caso contrário, à conta que executou o gerador. Nenhuma conta é criada.
+
+O programa de teste tem previsão de 10 minutos. Os relógios não são iniciados, os dados reais não são alterados e nenhum GC é enviado automaticamente. Para testar Google Sheets/vMix, configure uma aba separada de TESTE no novo programa antes de publicar; não use a aba de um programa real. Os arquivos de vídeo não são copiados nem gerados. Se usar DTV em outro PC, o caminho do vídeo precisa ser compartilhado e acessível também nele.
+
+Também pode executar `python preencher_testes.py --server http://localhost:8790`. Para escolher a data, acrescente `--day AAAA-MM-DD`. Se ocorrer falha de conexão no meio da criação, os exemplos já criados permanecem no programa TESTE; repetir o gerador cria outro programa separado, sem apagar ou substituir o anterior.
