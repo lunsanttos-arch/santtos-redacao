@@ -48,6 +48,7 @@ permissões de configuração, proteção de escrita, persistência, revogação
 isolamento entre edições, aprovação, atualização de conteúdo e ordem, filtros,
 campos vazios e preservação literal dos textos.
 
-Nesta reconstrução, o ambiente de execução estava indisponível. Foi verificada
-a sintaxe JavaScript no motor V8, mas os testes Python e a conexão com o UTC/vMix
-real ainda precisam ser executados. Não se afirma validação no equipamento.
+A validação automatizada roda no GitHub Actions (workflow Checks), incluindo
+53 contratos HTTP/SQLite, dos quais três cobrem a fonte UTC, além das suítes
+existentes de workflow, Sheets, desktop, demonstração e JavaScript.
+A conexão com o UTC/vMix real ainda exige ensaio no equipamento da emissora.
